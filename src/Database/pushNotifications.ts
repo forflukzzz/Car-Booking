@@ -26,7 +26,19 @@ export const removePushSubscriptions = async (userUid: string) => {
   if (userUid) await supabase.from("push_subscriptions").update({ enabled: false }).eq("user_uid", userUid);
 };
 
-const invokeNotifyActivity = async (activity: { type: "issue"; requester: string; requesterUid?: string; model: string; plate: string; issueReport: string }) => {
+export type PushActivity = {
+  type: "issue" | "borrow" | "return";
+  requester: string;
+  requesterUid?: string;
+  model: string;
+  plate: string;
+  issueReport?: string;
+  date?: string;
+  startTime?: string;
+  returnTime?: string;
+};
+
+const invokeNotifyActivity = async (activity: PushActivity) => {
   const result = await supabase.functions.invoke("notify-activity", { body: activity });
   if (result.error) {
     let details = result.error.message;
@@ -45,7 +57,7 @@ const invokeNotifyActivity = async (activity: { type: "issue"; requester: string
   return result;
 };
 
-export const notifyPushActivity = async (activity: { type: "issue"; requester: string; requesterUid?: string; model: string; plate: string; issueReport: string }) => {
+export const notifyPushActivity = async (activity: PushActivity) => {
   const { data, error } = await invokeNotifyActivity(activity);
   if (error) throw new Error(`ส่งแจ้งเตือนไม่สำเร็จ: ${error.message}`);
   if (data?.sent === 0) throw new Error("ไม่พบอุปกรณ์ของ Manager ที่เปิดรับการแจ้งเตือน");

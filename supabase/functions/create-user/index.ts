@@ -51,7 +51,7 @@ Deno.serve(async (request) => {
   const name = input.name?.trim() ?? "";
   const uid = input.uid?.trim().toLowerCase() ?? "";
   const password = input.password ?? "";
-  const role = input.role === "admin" ? "admin" : input.role === "user" ? "user" : null;
+  const role = ["admin", "manager", "user"].includes(input.role ?? "") ? input.role : null;
 
   if (!name || name.length > 120 || !/^[a-z0-9._-]{2,64}$/.test(uid) || !role || password.length < 6) {
     return json(400, { error: "Invalid name, UID, role, or password (minimum 6 characters)" });
@@ -71,7 +71,7 @@ Deno.serve(async (request) => {
 
   const { data: directoryUser, error: directoryError } = await adminClient
     .from("user_directory")
-    .insert({ name, uid, role, auth_user_id: createdAuth.user.id })
+    .insert({ name, uid, role, auth_user_id: createdAuth.user.id, must_change_password: true })
     .select("id, name, uid, role")
     .single();
 

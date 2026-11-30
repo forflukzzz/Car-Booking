@@ -11,6 +11,11 @@ const throwDatabaseError = (error: { message: string; details?: string; hint?: s
 const mapBorrowRecord = (row: Record<string, unknown>): BorrowRecord => ({
   id: Number(row.id),
   date: String(row.date),
+  startTime: row.start_time == null ? undefined : String(row.start_time),
+  endTime: row.end_time == null ? undefined : String(row.end_time),
+  reservedAt: row.reserved_at == null ? (row.created_at == null ? undefined : String(row.created_at)) : String(row.reserved_at),
+  borrowedAt: row.borrowed_at == null ? undefined : String(row.borrowed_at),
+  returnedAt: row.returned_at == null ? undefined : String(row.returned_at),
   plate: String(row.plate),
   model: String(row.model),
   carId: row.vehicle_id == null
@@ -29,6 +34,8 @@ const mapBorrowRecord = (row: Record<string, unknown>): BorrowRecord => ({
 
 const toBorrowRecordRow = (record: Omit<BorrowRecord, "id">) => ({
   date: record.date,
+  start_time: record.startTime ?? null,
+  end_time: record.endTime ?? null,
   plate: record.plate,
   model: record.model,
   car_id: record.carId ?? null,
@@ -53,7 +60,13 @@ export const readBorrowRecords = async (): Promise<BorrowRecord[]> => {
   const rows = (data ?? []) as Record<string, unknown>[];
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const dueReservations = rows.filter((row) => row.status === "reserved" && String(row.date).slice(0, 10) <= today);
+  const currentTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  const dueReservations = rows.filter((row) => {
+    if (row.status !== "reserved") return false;
+    const date = String(row.date).slice(0, 10);
+    const startTime = row.start_time == null ? "00:00" : String(row.start_time).slice(0, 5);
+    return date < today || (date === today && startTime <= currentTime);
+  });
   if (dueReservations.length) {
     await Promise.all(dueReservations.map(async (row) => {
       const id = Number(row.id);
@@ -120,6 +133,8 @@ export const updateBorrowRecord = async (
 ): Promise<BorrowRecord> => {
   const updates: Record<string, unknown> = {};
   if (changes.date !== undefined) updates.date = changes.date;
+  if (changes.startTime !== undefined) updates.start_time = changes.startTime;
+  if (changes.endTime !== undefined) updates.end_time = changes.endTime;
   if (changes.plate !== undefined) updates.plate = changes.plate;
   if (changes.model !== undefined) updates.model = changes.model;
   if (changes.carId !== undefined) {

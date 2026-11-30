@@ -1,0 +1,15 @@
+project_id = "iapbqixzambfswnwkfqg"
+
+# Let the function handle bearer-token validation so browser OPTIONS
+# preflight requests can reach the CORS handler.
+[functions.create-user]
+verify_jwt = false
+
+[functions.manage-user]
+verify_jwt = false
+
+[functions.password-reset]
+verify_jwt = false
+
+[functions.migrate-users]
+verify_jwt = false

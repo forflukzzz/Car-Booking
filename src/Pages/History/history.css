@@ -1706,3 +1706,93 @@
     flex: 1 1 auto;
   }
 }
+.borrow-history-time {
+  display: block;
+  margin-top: 2px;
+  color: #6f8197;
+  font-size: 10px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+/* Keep the history table readable; narrow screens scroll inside the table only. */
+.borrow-history-scroll {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: auto;
+  max-height: calc(100dvh - 270px);
+  -webkit-overflow-scrolling: touch;
+}
+
+.borrow-history-table {
+  width: 100%;
+  min-width: 1180px;
+  table-layout: fixed;
+}
+
+.borrow-history-table th,
+.borrow-history-table td {
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+
+.borrow-history-table th:nth-child(1),
+.borrow-history-table td:nth-child(1) { width: 145px; min-width: 145px; }
+.borrow-history-table th:nth-child(2),
+.borrow-history-table td:nth-child(2) { width: 190px; min-width: 190px; }
+.borrow-history-table th:nth-child(3),
+.borrow-history-table td:nth-child(3) { width: 130px; min-width: 130px; }
+.borrow-history-table th:nth-child(4),
+.borrow-history-table td:nth-child(4) { width: 190px; min-width: 190px; }
+.borrow-history-table th:nth-child(5),
+.borrow-history-table td:nth-child(5) { width: 105px; min-width: 105px; }
+.borrow-history-table th:nth-child(6),
+.borrow-history-table td:nth-child(6) { width: 145px; min-width: 145px; }
+.borrow-history-table th:nth-child(7),
+.borrow-history-table td:nth-child(7) { width: 110px; min-width: 110px; }
+.borrow-history-table th:nth-child(8),
+.borrow-history-table td:nth-child(8) { width: 95px; min-width: 95px; }
+.borrow-history-table th:nth-child(9),
+.borrow-history-table td:nth-child(9) { width: 105px; min-width: 105px; }
+.borrow-history-table th:nth-child(10),
+.borrow-history-table td:nth-child(10) { width: 220px; min-width: 220px; }
+.borrow-history-table th:nth-child(11),
+.borrow-history-table td:nth-child(11) { width: 100px; min-width: 100px; }
+
+.borrow-history-date,
+.borrow-history-table td:nth-child(5),
+.borrow-history-table td:nth-child(6),
+.borrow-history-table td:nth-child(7),
+.borrow-history-table td:nth-child(8),
+.borrow-history-actions {
+  white-space: nowrap;
+}
+
+.borrow-history-table td:nth-child(2) {
+  overflow: hidden;
+}
+
+.borrow-history-table td:nth-child(2) .borrow-history-plate {
+  display: block;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.borrow-history-table td:nth-child(2) .borrow-history-model {
+  display: block;
+  white-space: normal;
+}
+
+.borrow-history-table td:nth-child(3) {
+  padding-left: 16px;
+  overflow: hidden;
+  white-space: normal;
+}
+
+@media (max-width: 560px) {
+  .borrow-history-scroll {
+    max-height: calc(100dvh - 250px);
+    touch-action: none;
+  }
+}

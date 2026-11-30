@@ -223,6 +223,19 @@
   text-align: center;
 }
 
+.car-request-queue-notice {
+  margin: -4px 0 0;
+  padding: 9px 11px;
+  border: 1px solid #f0d28a;
+  border-radius: 9px;
+  background: #fff9e8;
+  color: #85651b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.car-request-queue-notice strong { color: #b45309; }
+
 @media (max-width: 900px) {
   .car-request-card {
     grid-template-columns: minmax(0, 0.9fr) minmax(340px, 1.1fr);

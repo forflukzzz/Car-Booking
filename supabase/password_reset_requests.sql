@@ -15,9 +15,6 @@ create unique index if not exists password_reset_requests_one_pending_per_user_i
 alter table public.password_reset_requests enable row level security;
 
 drop policy if exists "Users can request password reset" on public.password_reset_requests;
-create policy "Users can request password reset"
-on public.password_reset_requests for insert to anon, authenticated
-with check (status = 'pending');
 
 drop policy if exists "Admins can read password reset requests" on public.password_reset_requests;
 create policy "Admins can read password reset requests"

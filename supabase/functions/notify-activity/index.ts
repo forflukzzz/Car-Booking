@@ -11,25 +11,29 @@ Deno.serve(async (request) => {
   const vapidPublicKey = Deno.env.get("VAPID_PUBLIC_KEY");
   const vapidPrivateKey = Deno.env.get("VAPID_PRIVATE_KEY");
   if (!url || !key || !vapidPublicKey || !vapidPrivateKey) return json(500, { error: "Missing push notification secrets" });
-  let activity: { type?: string; requester?: string; requesterUid?: string; model?: string; plate?: string; issueReport?: string };
+  let activity: { type?: string; requester?: string; requesterUid?: string; model?: string; plate?: string; issueReport?: string; date?: string; startTime?: string; returnTime?: string };
   try { activity = await request.json(); } catch { return json(400, { error: "Invalid request body" }); }
-  if (activity.type !== "issue" || !activity.model || !activity.plate || !activity.issueReport) return json(400, { error: "Invalid vehicle issue notification" });
+  if (!["issue", "borrow", "return"].includes(String(activity.type)) || !activity.model || !activity.plate || !activity.requester) return json(400, { error: "Invalid vehicle activity notification" });
   let webpush: typeof import("npm:web-push@3.6.7").default;
   try {
     webpush = (await import("npm:web-push@3.6.7")).default;
   } catch (error) {
     return json(500, { error: "Push library failed to load", details: error instanceof Error ? error.message : String(error) });
   }
-  const title = "พบปัญหาระหว่างใช้งานรถ";
+  const title = activity.type === "return" ? "มีการคืนรถแล้ว" : activity.type === "borrow" ? "มีการยืมรถใหม่" : "พบปัญหาระหว่างใช้งานรถ";
   const name = String(activity.requester || "ผู้ใช้งาน").replace(/\s*\(UID:\s*[^)]+\)\s*$/i, "").trim();
-  const body = `รุ่นรถ: ${activity.model} | ทะเบียน: ${activity.plate} | ผู้ใช้: ${name} | ปัญหา: ${activity.issueReport}`;
+  const body = activity.type === "return"
+    ? `${name} คืนรถ ${activity.model} ทะเบียน ${activity.plate} เวลา ${activity.returnTime || "-"} น.`
+    : activity.type === "borrow"
+      ? `${name} จอง/ยืมรถ ${activity.model} ทะเบียน ${activity.plate} วันที่ ${activity.date || "-"} เวลา ${activity.startTime || "-"} น.`
+      : `รุ่นรถ: ${activity.model} | ทะเบียน: ${activity.plate} | ผู้ใช้: ${name} | ปัญหา: ${activity.issueReport || "-"}`;
   const admin = createClient(url, key, { auth: { persistSession: false } });
   const { data: subscriptions, error } = await admin.from("push_subscriptions").select("id, user_uid, endpoint, p256dh, auth").eq("enabled", true);
   if (error) return json(500, { error: error.message });
   const { data: recipients } = await admin.from("user_directory").select("uid, role");
   const recipientUids = new Set((recipients || [])
-    .filter((recipient) => ["manager", "admin"].includes(String(recipient.role).trim().toLowerCase()))
-    .map((recipient) => String(recipient.uid).trim().toLowerCase()));
+    .map((recipient) => String(recipient.uid).trim().toLowerCase())
+    .filter(Boolean));
   webpush.setVapidDetails(Deno.env.get("VAPID_SUBJECT") || "mailto:admin@example.com", vapidPublicKey, vapidPrivateKey);
   const targets = (subscriptions || []).filter((item) => recipientUids.has(String(item.user_uid).trim().toLowerCase()) && String(item.user_uid).trim().toLowerCase() !== String(activity.requesterUid || "").trim().toLowerCase());
   const results = await Promise.all(targets.map(async (item) => {

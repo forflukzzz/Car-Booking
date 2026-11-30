@@ -1,10 +1,16 @@
 ﻿import { useState } from "react";
 import "./history.css";
+import { useRef } from "react";
 
 export type BorrowStatus = "in-use" | "reserved" | "returned" | "cancelled";
 export type BorrowRecord = {
   id: number;
   date: string;
+  startTime?: string;
+  endTime?: string;
+  reservedAt?: string;
+  borrowedAt?: string;
+  returnedAt?: string;
   plate: string;
   model: string;
   requester: string;
@@ -41,6 +47,7 @@ export default function History({ onNewRequest, onReturn, onCancelReservation, r
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedMonth, setSelectedMonth] = useState("");
   const [pendingCancellation, setPendingCancellation] = useState<BorrowRecord | null>(null);
+  const touchGestureRef = useRef({ x: 0, y: 0, axis: null as "x" | "y" | null });
   const counts = {
     inUse: records.filter((record) => record.status === "in-use").length,
     reserved: records.filter((record) => record.status === "reserved").length,
@@ -61,7 +68,7 @@ export default function History({ onNewRequest, onReturn, onCancelReservation, r
     const isoDate = dateValue.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:$|[T\s])/);
     if (isoDate) return `${isoDate[3].padStart(2, "0")}/${isoDate[2].padStart(2, "0")}/${String(Number(isoDate[1]) + 543)}`;
 
-    const slashDate = dateValue.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
+    const slashDate = dateValue.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})(?:\s|$)/);
     if (slashDate) {
       const rawYear = Number(slashDate[3]);
       const year = slashDate[3].length === 2 ? 2500 + rawYear - 543 : rawYear;
@@ -70,6 +77,15 @@ export default function History({ onNewRequest, onReturn, onCancelReservation, r
 
     return dateValue;
   };
+  const formatHistoryTime = (dateTimeValue?: string) => {
+    if (!dateTimeValue) return "";
+    if (/^\d{1,2}:\d{2}/.test(dateTimeValue)) return dateTimeValue.slice(0, 5).replace(":", ".");
+    const parsed = new Date(dateTimeValue);
+    if (Number.isNaN(parsed.getTime())) return dateTimeValue;
+    return parsed.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit", hour12: false }).replace(":", ".");
+  };
+  const getBorrowDisplayTime = (record: BorrowRecord) => formatHistoryTime(record.startTime || record.borrowedAt || record.reservedAt);
+  const getReturnDisplayTime = (record: BorrowRecord) => formatHistoryTime(record.returnedAt || record.returnDate.match(/(?:\s|T)(\d{1,2}:\d{2})/)?.[1]);
   const availableMonths = [...new Set(normalizedRecords.map((record) => getRecordMonth(record.date)).filter(Boolean))]
     .sort((first, second) => Number(second) - Number(first));
   const filteredRecords = normalizedRecords.filter((record) => (!selectedMonth || getRecordMonth(record.date) === selectedMonth) && [
@@ -92,12 +108,31 @@ export default function History({ onNewRequest, onReturn, onCancelReservation, r
     onCancelReservation(pendingCancellation.id);
     setPendingCancellation(null);
   };
+  const handleHistoryTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
+    const touch = event.touches[0];
+    touchGestureRef.current = { x: touch.clientX, y: touch.clientY, axis: null };
+  };
+  const handleHistoryTouchMove = (event: React.TouchEvent<HTMLDivElement>) => {
+    const touch = event.touches[0];
+    const gesture = touchGestureRef.current;
+    const deltaX = touch.clientX - gesture.x;
+    const deltaY = touch.clientY - gesture.y;
+    if (!gesture.axis && Math.max(Math.abs(deltaX), Math.abs(deltaY)) > 5) {
+      gesture.axis = Math.abs(deltaX) >= Math.abs(deltaY) ? "x" : "y";
+    }
+    const scrollElement = event.currentTarget.querySelector<HTMLDivElement>(".borrow-history-scroll");
+    if (!scrollElement || !gesture.axis) return;
+    if (gesture.axis === "x") scrollElement.scrollLeft -= deltaX;
+    else scrollElement.scrollTop -= deltaY;
+    gesture.x = touch.clientX;
+    gesture.y = touch.clientY;
+  };
 
-  return <main className="borrow-history-page">
+  return <main className="borrow-history-page" onTouchStart={handleHistoryTouchStart} onTouchMove={handleHistoryTouchMove}>
     {storageError && <p className="borrow-history-storage-error" role="alert">ไม่สามารถโหลดข้อมูลได้: {storageError}</p>}
     <section className="borrow-history-summary" aria-label="สรุปประวัติการใช้รถ"><article className="borrow-history-stat borrow-history-stat--total"><span className="borrow-history-stat-icon" aria-hidden="true">▣</span><div><p>รายการทั้งหมด</p><strong>{records.length}</strong></div></article><article className="borrow-history-stat borrow-history-stat--active"><span className="borrow-history-stat-icon" aria-hidden="true">▶</span><div><p>กำลังใช้งาน</p><strong>{counts.inUse}</strong></div></article><article className="borrow-history-stat borrow-history-stat--reserved"><span className="borrow-history-stat-icon" aria-hidden="true">◆</span><div><p>จองรถ</p><strong>{counts.reserved}</strong></div></article><article className="borrow-history-stat borrow-history-stat--returned"><span className="borrow-history-stat-icon" aria-hidden="true">✓</span><div><p>คืนรถแล้ว</p><strong>{counts.returned}</strong></div></article><article className="borrow-history-stat borrow-history-stat--cancelled"><span className="borrow-history-stat-icon" aria-hidden="true">×</span><div><p>ยกเลิกแล้ว</p><strong>{counts.cancelled}</strong></div></article></section>
     <section className="borrow-history-panel"><div className="borrow-history-panel-heading"><div><h2>รายการยืมและจองรถ</h2><p>รายละเอียดการใช้งานและการคืนรถ</p></div><div className="borrow-history-tools"><label className="borrow-history-month"><span>กรองเดือน</span><select value={selectedMonth} onChange={(event) => setSelectedMonth(event.target.value)} aria-label="กรองรายการตามเดือน"><option value="">ทุกเดือน</option>{availableMonths.map((month) => <option key={month} value={month}>{new Intl.DateTimeFormat("th-TH", { month: "long" }).format(new Date(2024, Number(month) - 1, 1))}</option>)}</select></label><label className="borrow-history-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></svg><input type="search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="ค้นหาทะเบียนรถ ผู้ขอใช้ UID หรือสถานะ..." aria-label="ค้นหาประวัติการใช้รถ" />{searchQuery && <button type="button" className="borrow-history-search-clear" onClick={() => setSearchQuery("")} aria-label="ล้างการค้นหา">×</button>}</label><span className="borrow-history-total">{normalizedQuery || selectedMonth ? `${filteredRecords.length} / ${records.length} รายการ` : `${records.length} รายการ`}</span></div></div>
-      <div className="borrow-history-scroll"><table className="borrow-history-table"><thead><tr><th>วันที่ยืม / จอง</th><th>ทะเบียนรถ</th><th>ชื่อผู้ใช้</th><th>วัตถุประสงค์</th><th>เลขไมล์ก่อนใช้</th><th>วันที่คืนรถ</th><th>เลขไมล์หลังใช้</th><th>ระยะทาง</th><th>สถานะ</th><th>ปัญหาระหว่างใช้งาน</th><th>จัดการ</th></tr></thead><tbody>{filteredRecords.map((record) => <tr key={record.id}><td className="borrow-history-date">{record.status === "reserved" && canReturn(record) && <button className="borrow-history-mobile-cancel" type="button" onClick={() => setPendingCancellation(record)}>ยกเลิก</button>}{record.status === "in-use" && canReturn(record) && <button className="borrow-history-mobile-return" type="button" onClick={() => onReturn(record)}>คืนรถ</button>}{formatHistoryDate(record.date)}</td><td><span className="borrow-history-plate">{record.plate}</span><small className="borrow-history-model">{record.model}</small></td><td><span>{record.requester}</span></td><td>{record.purpose}</td><td>{record.startMileage || record.mileage}</td><td>{formatHistoryDate(record.returnDate)}</td><td>{record.status === "returned" ? record.endMileage || "-" : "-"}</td><td>{record.distance}</td><td><span className={`borrow-history-status borrow-history-status--${record.status}`}><span aria-hidden="true" />{borrowStatusLabels[record.status]}</span></td><td className="borrow-history-issue">{record.issueReport || "-"}</td><td className="borrow-history-actions">{record.status === "in-use" && canReturn(record) && <button className="borrow-history-return" type="button" onClick={() => onReturn(record)}>คืนรถ</button>}{record.status === "reserved" && canReturn(record) && <button className="borrow-history-cancel" type="button" onClick={() => setPendingCancellation(record)}>ยกเลิก</button>}{(record.status === "returned" || record.status === "cancelled") && <span className="borrow-history-completed">{record.status === "returned" ? "เสร็จสิ้น" : "ยกเลิกแล้ว"}</span>}</td></tr>)}{filteredRecords.length === 0 && <tr><td className="borrow-history-empty" colSpan={11}>{records.length === 0 ? "ยังไม่มีประวัติการใช้รถ" : "ไม่พบข้อมูลที่ตรงกับการค้นหา"}</td></tr>}</tbody></table></div>
+      <div className="borrow-history-scroll"><table className="borrow-history-table"><thead><tr><th>วันที่ยืม</th><th>ทะเบียนรถ</th><th>ชื่อผู้ใช้</th><th>วัตถุประสงค์</th><th>เลขไมล์ก่อนใช้</th><th>วันที่คืน</th><th>เลขไมล์หลังใช้</th><th>ระยะทาง</th><th>สถานะ</th><th>ปัญหาระหว่างใช้งาน</th><th>จัดการ</th></tr></thead><tbody>{filteredRecords.map((record) => <tr key={record.id}><td className="borrow-history-date">{record.status === "reserved" && canReturn(record) && <button className="borrow-history-mobile-cancel" type="button" onClick={() => setPendingCancellation(record)}>ยกเลิก</button>}{record.status === "in-use" && canReturn(record) && <button className="borrow-history-mobile-return" type="button" onClick={() => onReturn(record)}>คืนรถ</button>}<span>{formatHistoryDate(record.date)}{getBorrowDisplayTime(record) && ` ${getBorrowDisplayTime(record)} น.`}</span></td><td><span className="borrow-history-plate">{record.plate}</span><small className="borrow-history-model">{record.model}</small></td><td><span>{record.requester}</span></td><td>{record.purpose}</td><td>{record.startMileage || record.mileage}</td><td><span>{formatHistoryDate(record.returnDate)}{getReturnDisplayTime(record) && ` ${getReturnDisplayTime(record)} น.`}</span></td><td>{record.status === "returned" ? record.endMileage || "-" : "-"}</td><td>{record.distance}</td><td><span className={`borrow-history-status borrow-history-status--${record.status}`}><span aria-hidden="true" />{borrowStatusLabels[record.status]}</span></td><td className="borrow-history-issue">{record.issueReport || "-"}</td><td className="borrow-history-actions">{record.status === "in-use" && canReturn(record) && <button className="borrow-history-return" type="button" onClick={() => onReturn(record)}>คืนรถ</button>}{record.status === "reserved" && canReturn(record) && <button className="borrow-history-cancel" type="button" onClick={() => setPendingCancellation(record)}>ยกเลิก</button>}{(record.status === "returned" || record.status === "cancelled") && <span className="borrow-history-completed">{record.status === "returned" ? "เสร็จสิ้น" : "ยกเลิกแล้ว"}</span>}</td></tr>)}{filteredRecords.length === 0 && <tr><td className="borrow-history-empty" colSpan={11}>{records.length === 0 ? "ยังไม่มีประวัติการใช้รถ" : "ไม่พบข้อมูลที่ตรงกับการค้นหา"}</td></tr>}</tbody></table></div>
     </section>
     {pendingCancellation && <div className="borrow-history-confirm-backdrop" role="presentation">
       <section className="borrow-history-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="borrow-history-confirm-title">

@@ -15,7 +15,7 @@ import Login from "./Pages/Login/Login";
 import { readBorrowRecords, updateBorrowRecord } from "./Database/borrowStorage";
 import { createCar, deleteCar as deleteCarFromDatabase, readCars, updateCar as updateCarInDatabase, updateCarStatus, updateCarUsage } from "./Database/carStorage";
 import { createCarServiceRecord, readCarServiceRecords } from "./Database/carServiceStorage";
-import { approvePasswordReset, clearStoredDirectoryUser, createDirectoryUser, deleteDirectoryUser, getStoredDirectoryUser, readDirectoryUsers, readPasswordResetRequests, readSignedInDirectoryUser, saveSignedInUser, updateDirectoryUser } from "./Database/userDirectory";
+import { approvePasswordReset, clearStoredDirectoryUser, createDirectoryUser, deleteDirectoryUser, readDirectoryUsers, readPasswordResetRequests, readSignedInDirectoryUser, saveSignedInUser, updateDirectoryUser } from "./Database/userDirectory";
 import { supabase } from "./Database/supabase";
 import { requestBrowserNotificationPermission, showBrowserNotification } from "./Database/browserNotifications";
 import { notifyPushActivity, registerPushSubscription, removePushSubscriptions } from "./Database/pushNotifications";
@@ -35,6 +35,15 @@ const pagePaths = {
 };
 
 const legacyPagePaths = { "/": "vehicles" };
+const getBorrowStatusForCar = (records, carId) => {
+  const carRecords = records.filter((record) => record.carId === carId);
+  const hasCurrentUse = carRecords.some((record) => record.status === "in-use");
+  const hasFutureReservation = carRecords.some((record) => record.status === "reserved");
+  return {
+    status: hasCurrentUse ? "busy" : hasFutureReservation ? "reserved" : "available",
+    requestDisabled: hasCurrentUse,
+  };
+};
 const normalizePath = (pathname) => {
   const normalized = pathname.replace(/\/{2,}/g, "/").replace(/\/$/, "");
   return normalized || "/";
@@ -54,8 +63,9 @@ const formatBookingDate = (date) => {
 function App() {
   const [authReady, setAuthReady] = useState(false);
   const [session, setSession] = useState(null);
-  // Restore the user saved at login so a browser refresh does not return to login.
-  const [currentUser, setCurrentUser] = useState(() => getStoredDirectoryUser());
+  // The signed-in profile is restored from the Supabase Auth session on refresh.
+  const [currentUser, setCurrentUser] = useState(null);
+  const [pendingPasswordUser, setPendingPasswordUser] = useState(null);
   const [profileResolvedId, setProfileResolvedId] = useState(null);
   const [borrowRecords, setBorrowRecords] = useState([]);
   const [users, setUsers] = useState([]);
@@ -75,11 +85,11 @@ function App() {
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
-      if (!data.session && getStoredDirectoryUser()?.role === "admin") setCurrentUser(null);
+      if (!data.session) setCurrentUser(null);
     }).finally(() => setAuthReady(true));
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       setSession(nextSession);
-      if (!nextSession && getStoredDirectoryUser()?.role === "admin") {
+      if (!nextSession) {
         setCurrentUser(null);
         setProfileResolvedId(null);
       }
@@ -125,7 +135,6 @@ function App() {
       if (record.carId != null && !latestByCar.has(record.carId)) latestByCar.set(record.carId, record.status);
     });
     const activeByCar = new Map([...latestByCar].filter(([, status]) => status === "reserved" || status === "in-use"));
-    if (!activeByCar.size) return;
     setCars((currentCars) => currentCars.map((car) => {
       const recordStatus = activeByCar.get(car.id);
       if (!recordStatus) return car;
@@ -258,7 +267,10 @@ function App() {
         : null;
       if (!returnedCar) throw new Error("ไม่พบรถที่ตรงกับรายการคืนรถ");
 
-      const updated = await updateBorrowRecord(details.id, { date: formatBookingDate(details.startDate), requester: details.requester, purpose: details.purpose, endMileage: details.mileage, returnDate: details.returnDate, distance: details.distance, status: "returned" });
+      const now = new Date();
+      const returnTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+      const updated = await updateBorrowRecord(details.id, { date: formatBookingDate(details.startDate), requester: details.requester, purpose: details.purpose, endMileage: details.mileage, returnDate: `${details.returnDate} ${returnTime}`, distance: details.distance, status: "returned" });
+      void notifyPushActivity({ type: "return", requester: details.requester, requesterUid: details.requester.match(/\(UID:\s*([^\)]+)\)/i)?.[1], model: returnedRecord.model, plate: returnedRecord.plate, date: details.returnDate, returnTime }).catch(() => undefined);
       if (details.issueReport?.trim()) {
         const { error: issueError } = await supabase.from("vehicle_issue_reports").insert({
           borrow_record_id: details.id,
@@ -295,9 +307,11 @@ function App() {
       }
       if (!reservation || !reservedCar) throw new Error("ไม่พบรถที่ตรงกับรายการจองนี้");
       const updated = await updateBorrowRecord(id, { status: "cancelled" });
-      const savedCar = await updateCarStatus(reservedCar.id, "available");
-      setBorrowRecords((records) => records.map((record) => record.id === id ? updated : record));
-      setCars((currentCars) => currentCars.map((car) => car.id === savedCar.id ? savedCar : car));
+      const updatedRecords = borrowRecords.map((record) => record.id === id ? updated : record);
+      const nextCarState = getBorrowStatusForCar(updatedRecords, reservedCar.id);
+      const savedCar = await updateCarStatus(reservedCar.id, nextCarState.status);
+      setBorrowRecords(updatedRecords);
+      setCars((currentCars) => currentCars.map((car) => car.id === savedCar.id ? { ...savedCar, requestDisabled: nextCarState.requestDisabled } : car));
       setSelectedCar((currentCar) => currentCar?.id === savedCar.id ? savedCar : currentCar);
       setStorageError(null);
     } catch (error) { setStorageError(error instanceof Error ? error.message : "ยกเลิกการจองไม่สำเร็จ"); }
@@ -380,16 +394,20 @@ function App() {
 
   const handleSignedIn = (user) => {
     saveSignedInUser(user);
+    setPendingPasswordUser(null);
     setCurrentUser(user);
     setActivePage("vehicles");
     window.history.replaceState(null, "", pagePaths.vehicles);
-    if (user.role !== "admin") setAuthReady(true);
+    setAuthReady(true);
   };
 
   const handleLogout = async () => {
     if (currentUser?.uid) await removePushSubscriptions(currentUser.uid);
     clearStoredDirectoryUser();
     setCurrentUser(null);
+    setPendingPasswordUser(null);
+    setSession(null);
+    setProfileResolvedId(null);
     setSelectedCar(null);
     setSelectedBorrowRecord(null);
     setActivePage("login");
@@ -400,9 +418,9 @@ function App() {
   const saveCarRequest = async (carId) => {
     const updatedRecords = await readBorrowRecords();
     setBorrowRecords(updatedRecords);
-    const latestRecord = updatedRecords.find((record) => record.carId === carId && (record.status === "reserved" || record.status === "in-use"));
+    const nextCarState = getBorrowStatusForCar(updatedRecords, carId);
     setCars((currentCars) => currentCars.map((item) => item.id === carId
-      ? { ...item, status: latestRecord?.status === "reserved" ? "reserved" : "busy", requestDisabled: true }
+      ? { ...item, ...nextCarState }
       : item));
     setStorageError(null);
     navigateToPage("status");
@@ -459,6 +477,7 @@ function App() {
             car={selectedCar}
             requesterName={currentUser?.name}
             requesterUid={currentUser?.uid}
+            records={borrowRecords}
             onCancel={() => navigateToPage("vehicles")}
             onSaved={saveCarRequest}
           />
@@ -519,7 +538,15 @@ function App() {
   };
 
   if (!authReady || (session && profileResolvedId !== session.user.id)) return <main className="auth-loading">กำลังตรวจสอบบัญชี…</main>;
-  if ((!session && !currentUser) || currentUser?.mustChangePassword) return <Login onSignedIn={handleSignedIn} />;
+  if ((!session && !currentUser) || currentUser?.mustChangePassword || pendingPasswordUser) {
+    return (
+      <Login
+        onSignedIn={handleSignedIn}
+        onNeedsPasswordChange={setPendingPasswordUser}
+        initialPendingUser={pendingPasswordUser}
+      />
+    );
+  }
   const displayUser = currentUser;
   const toggleNotifications = async () => {
     if (notificationEnabled && typeof Notification !== "undefined" && Notification.permission !== "granted") {

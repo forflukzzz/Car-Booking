@@ -2,6 +2,7 @@
 alter table public.user_directory
   add column if not exists auth_user_id uuid references auth.users(id) on delete cascade;
 
+-- Keep password temporarily for the one-time migrate-users function.
 alter table public.user_directory
   add column if not exists password text not null default '';
 
@@ -57,26 +58,26 @@ begin
 end;
 $$;
 
-create policy "Public can read directory for UID login"
+create policy "Users can read own directory profile"
 on public.user_directory for select to authenticated
-using (true);
+using (auth_user_id = auth.uid() or public.is_directory_admin());
 
-create policy "Public can read directory for UID login anon"
-on public.user_directory for select to anon
-using (true);
+create policy "Admins can read directory"
+on public.user_directory for select to authenticated
+using (public.is_directory_admin());
 
 create policy "Admins can insert directory rows"
-on public.user_directory for insert to anon, authenticated
-with check (role in ('user', 'manager') or public.is_directory_admin());
+on public.user_directory for insert to authenticated
+with check (public.is_directory_admin());
 
 create policy "Admins can update directory rows"
-on public.user_directory for update to anon, authenticated
-using (true)
-with check (role in ('user', 'manager') or public.is_directory_admin());
+on public.user_directory for update to authenticated
+using (public.is_directory_admin())
+with check (public.is_directory_admin());
 
 create policy "Admins can delete directory rows"
-on public.user_directory for delete to anon, authenticated
-using (role in ('user', 'manager') or public.is_directory_admin());
+on public.user_directory for delete to authenticated
+using (public.is_directory_admin());
 
 notify pgrst, 'reload schema';
 
@@ -89,3 +90,6 @@ notify pgrst, 'reload schema';
 --    where d.uid = '<admin-uid>'
 --      and u.email = 'u-<admin-uid>@login.carbooking.invalid'
 --      and d.role = 'admin';
+
+-- After deploying migrate-users and running it once as an admin:
+-- alter table public.user_directory drop column if exists password;

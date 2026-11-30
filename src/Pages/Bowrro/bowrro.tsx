@@ -1,6 +1,7 @@
 ﻿import { useRef, useState, type FormEvent } from "react";
 import carlogo from "../../assets/img/carlogo.png";
 import type { Car } from "../../Database/carStorage";
+import type { BorrowRecord } from "../History/history";
 import { supabase } from "../../Database/supabase";
 import { notifyPushActivity } from "../../Database/pushNotifications";
 import "./bowrro.css";
@@ -15,6 +16,7 @@ type CarRequestProps = {
   car: Car;
   requesterName?: string;
   requesterUid?: string;
+  records?: BorrowRecord[];
   onCancel: () => void;
   onSaved: (carId: number) => Promise<void>;
 };
@@ -46,6 +48,19 @@ const isValidDateInput = (value: string) => {
   const year = inputYear >= 2400 ? inputYear - 543 : inputYear;
   const date = new Date(year, month - 1, day);
   return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+};
+
+const isValidTimeInput = (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+
+const formatTimeInput = (value: string) => {
+  const digits = value.replace(/\D/g, "").slice(0, 4);
+  return digits.length <= 2 ? digits : `${digits.slice(0, 2)}:${digits.slice(2)}`;
+};
+
+const subtractMinutes = (time: string, minutes: number) => {
+  const [hour, minute] = time.split(":").map(Number);
+  const total = hour * 60 + minute - minutes;
+  return `${String(Math.max(0, Math.floor(total / 60))).padStart(2, "0")}:${String(Math.max(0, total % 60)).padStart(2, "0")}`;
 };
 
 const formatDisplayDate = (value?: string) => {
@@ -84,26 +99,37 @@ const RequestDateField = ({ id, name, label, value, onChange }: RequestDateField
   );
 };
 
-export default function Bowrro({ car, requesterName, requesterUid, onCancel, onSaved }: CarRequestProps) {
+export default function Bowrro({ car, requesterName, requesterUid, records = [], onCancel, onSaved }: CarRequestProps) {
   const [requester, setRequester] = useState(requesterName || "");
   const [startDate, setStartDate] = useState("");
+  const [startTime, setStartTime] = useState("");
   const [purpose, setPurpose] = useState("");
   const [submitMessage, setSubmitMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showConfirmation, setShowConfirmation] = useState(false);
 
+  const nextReservation = records
+    .filter((record) => (record.carId === car.id || (!record.carId && record.plate === car.plate)) && record.status === "reserved" && record.startTime)
+    .filter((record) => new Date(`${record.date}T${record.startTime}:00`).getTime() > Date.now())
+    .sort((first, second) => `${first.date}T${first.startTime}`.localeCompare(`${second.date}T${second.startTime}`))[0];
+  const automaticEndTime = nextReservation?.startTime ? subtractMinutes(nextReservation.startTime, 15) : "";
+
   const statusText = {
     busy: "กำลังใช้งาน",
     available: "ว่าง",
-    reserved: "จองแล้ว",
+    reserved: "จองไว้ก่อน",
   }[car.status];
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const cleanRequester = requester.trim();
     const cleanPurpose = purpose.trim();
-    if (!cleanRequester || !cleanPurpose || isSubmitting || !isValidDateInput(startDate)) {
-      setSubmitMessage("กรุณากรอกวันที่เริ่มใช้ในรูปแบบ dd/mm/yyyy");
+    if (!cleanRequester || !cleanPurpose || isSubmitting || !isValidDateInput(startDate) || !isValidTimeInput(startTime)) {
+      setSubmitMessage("กรุณากรอกวันที่และเวลาให้ครบ เช่น 13:30");
+      return;
+    }
+    if (nextReservation) {
+      setSubmitMessage(`รถคันนี้ถูกจองแล้วโดย ${nextReservation.requester.replace(/\s*\(UID:\s*[^)]+\)\s*$/i, "").trim()} วันที่ ${formatDisplayDate(nextReservation.date)} เวลา ${nextReservation.startTime} น. ไม่สามารถขอใช้รถซ้อนได้`);
       return;
     }
     setSubmitMessage("");
@@ -113,17 +139,21 @@ export default function Bowrro({ car, requesterName, requesterUid, onCancel, onS
   const confirmSubmit = async () => {
     const cleanRequester = requester.trim();
     const cleanPurpose = purpose.trim();
-    if (!cleanRequester || !cleanPurpose || isSubmitting || !isValidDateInput(startDate)) return;
+    if (!cleanRequester || !cleanPurpose || isSubmitting || !isValidDateInput(startDate) || !isValidTimeInput(startTime)) return;
     const isoStartDate = toIsoDate(startDate);
     const now = new Date();
     const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-    const requestStatus = isoStartDate > todayIso ? "reserved" : "in-use";
+    const currentTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+    const startsInFuture = isoStartDate > todayIso || (isoStartDate === todayIso && startTime > currentTime);
+    const requestStatus = startsInFuture ? "reserved" : "in-use";
     setIsSubmitting(true);
     setSubmitMessage("");
     setShowConfirmation(false);
     try {
       const { error: borrowError } = await supabase.from("borrow_records").insert({
         date: isoStartDate,
+        start_time: startTime,
+        end_time: automaticEndTime || null,
         plate: car.plate,
         model: car.model,
         car_id: car.id,
@@ -141,6 +171,7 @@ export default function Bowrro({ car, requesterName, requesterUid, onCancel, onS
       const { error: carError } = await supabase.from("cars").update({ status: requestStatus === "reserved" ? "reserved" : "busy" }).eq("id", car.id);
       if (carError) throw new Error([carError.message, carError.details, carError.code ? `code: ${carError.code}` : ""].filter(Boolean).join(" | "));
       await onSaved(car.id);
+      void notifyPushActivity({ type: "borrow", requester: cleanRequester, requesterUid, model: car.model, plate: car.plate, date: isoStartDate, startTime }).catch(() => undefined);
       const saved = true;
       if (!saved) throw new Error("บันทึกคำขอไม่สำเร็จ กรุณาตรวจสอบการเชื่อมต่อฐานข้อมูล");
       setSubmitMessage("บันทึกคำขอใช้รถเรียบร้อยแล้ว");
@@ -171,7 +202,11 @@ export default function Bowrro({ car, requesterName, requesterUid, onCancel, onS
             </label>
             <div className="car-request-date-fields">
               <RequestDateField id="borrow-start-date" name="startDate" label="วันที่เริ่มใช้" value={startDate} onChange={setStartDate} />
+              <label className="car-request-field">เวลาเริ่มใช้
+                <input type="text" inputMode="numeric" maxLength={5} placeholder="เช่น 13:30" value={startTime} onChange={(event) => setStartTime(formatTimeInput(event.target.value))} required />
+              </label>
             </div>
+            {nextReservation && automaticEndTime && <p className="car-request-queue-notice">รถมีการจอง จะใช้วันที่ <strong>{formatDisplayDate(nextReservation.date)}</strong> เวลา <strong>{nextReservation.startTime} น.</strong> ถ้าคุณจะใช้รถ กรุณาคืนก่อน วันที่ <strong>{formatDisplayDate(nextReservation.date)}</strong> เวลา <strong>{automaticEndTime} น.</strong> (ก่อน15 นาที)</p>}
             <label className="car-request-field car-request-field--purpose">วัตถุประสงค์ในการใช้รถ
               <textarea id="borrow-purpose" name="purpose" value={purpose} onChange={(event) => setPurpose(event.target.value)} rows={3} placeholder="ระบุรายละเอียดการเดินทางหรือภารกิจ" required />
             </label>
