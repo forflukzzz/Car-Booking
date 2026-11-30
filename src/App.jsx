@@ -269,7 +269,7 @@ function App() {
       const now = new Date();
       const returnTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
       const updated = await updateBorrowRecord(details.id, { date: formatBookingDate(details.startDate), requester: details.requester, purpose: details.purpose, endMileage: details.mileage, returnDate: `${details.returnDate} ${returnTime}`, distance: details.distance, status: "returned" });
-      void notifyPushActivity({ type: "return", requester: details.requester, requesterUid: details.requester.match(/\(UID:\s*([^\)]+\)/i)?.[1], model: returnedRecord.model, plate: returnedRecord.plate, date: details.returnDate, returnTime }).catch((error) => console.warn("Return notification failed", error));
+      void notifyPushActivity({ type: "return", requester: details.requester, requesterUid: details.requester.match(/\(UID:\s*([^)]+)\)/i)?.[1], model: returnedRecord.model, plate: returnedRecord.plate, date: details.returnDate, returnTime }).catch((error) => console.warn("Return notification failed", error));
       if (details.issueReport?.trim()) {
         const { error: issueError } = await supabase.from("vehicle_issue_reports").insert({
           borrow_record_id: details.id,
