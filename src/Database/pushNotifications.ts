@@ -59,7 +59,6 @@ const invokeNotifyActivity = async (activity: PushActivity) => {
 
 export const notifyPushActivity = async (activity: PushActivity) => {
   const { data, error } = await invokeNotifyActivity(activity);
-  if (error) throw new Error(`ส่งแจ้งเตือนไม่สำเร็จ: ${error.message}`);
-  if (data?.sent === 0) throw new Error("ไม่พบอุปกรณ์ของ Manager ที่เปิดรับการแจ้งเตือน");
+  if (error) throw new Error(`: ${error.message}`);
   return data;
 };

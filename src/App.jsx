@@ -145,20 +145,19 @@ function App() {
   useEffect(() => {
     if (!currentUser || !notificationEnabled) return;
     if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
-    registerPushSubscription(currentUser.uid).catch(() => undefined);
+    registerPushSubscription(currentUser.uid).catch((error) => console.warn("Push subscription failed", error));
     readDirectoryUsers().then(setUsers).catch(() => setUsers([]));
     if (currentUser.role === "admin") readPasswordResetRequests().then(setPasswordResetRequests).catch(() => setPasswordResetRequests([]));
   }, [currentUser?.id, currentUser?.role, notificationEnabled]);
 
   useEffect(() => {
     if (!currentUser || !notificationEnabled) return undefined;
-    const shouldSubscribeToLegacyActivityNotifications = false;
+    const shouldSubscribeToLegacyActivityNotifications = true;
     if (!shouldSubscribeToLegacyActivityNotifications) return undefined;
     const channel = supabase
       .channel("car-booking-borrow-record-notifications")
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "borrow_records" }, (payload) => {
         const record = payload.new;
-        if (currentUser.uid && String(record.requester || "").includes(`(UID: ${currentUser.uid})`)) return;
         const body = `${String(record.requester || "ผู้ใช้งาน").replace(/\s*\(UID:\s*[^)]+\)\s*$/i, "").trim()} ขอใช้รถ ${record.model || ""} ทะเบียน ${record.plate || ""}`.trim();
         setNotificationToast({ title: "มีรายการยืมรถใหม่", body });
         window.setTimeout(() => setNotificationToast(null), 6000);
@@ -166,7 +165,7 @@ function App() {
       })
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "borrow_records" }, (payload) => {
         const record = payload.new;
-        if (record.status !== "returned" || (currentUser.uid && String(record.requester || "").includes(`(UID: ${currentUser.uid})`))) return;
+        if (record.status !== "returned") return;
         const body = `${String(record.requester || "ผู้ใช้งาน").replace(/\s*\(UID:\s*[^)]+\)\s*$/i, "").trim()} คืนรถทะเบียน ${record.plate || ""} เรียบร้อยแล้ว`;
         setNotificationToast({ title: "มีการคืนรถแล้ว", body });
         window.setTimeout(() => setNotificationToast(null), 6000);
@@ -270,7 +269,7 @@ function App() {
       const now = new Date();
       const returnTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
       const updated = await updateBorrowRecord(details.id, { date: formatBookingDate(details.startDate), requester: details.requester, purpose: details.purpose, endMileage: details.mileage, returnDate: `${details.returnDate} ${returnTime}`, distance: details.distance, status: "returned" });
-      void notifyPushActivity({ type: "return", requester: details.requester, requesterUid: details.requester.match(/\(UID:\s*([^\)]+)\)/i)?.[1], model: returnedRecord.model, plate: returnedRecord.plate, date: details.returnDate, returnTime }).catch(() => undefined);
+      void notifyPushActivity({ type: "return", requester: details.requester, requesterUid: details.requester.match(/\(UID:\s*([^\)]+\)/i)?.[1], model: returnedRecord.model, plate: returnedRecord.plate, date: details.returnDate, returnTime }).catch((error) => console.warn("Return notification failed", error));
       if (details.issueReport?.trim()) {
         const { error: issueError } = await supabase.from("vehicle_issue_reports").insert({
           borrow_record_id: details.id,

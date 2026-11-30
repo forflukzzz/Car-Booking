@@ -35,7 +35,9 @@ Deno.serve(async (request) => {
     .map((recipient) => String(recipient.uid).trim().toLowerCase())
     .filter(Boolean));
   webpush.setVapidDetails(Deno.env.get("VAPID_SUBJECT") || "mailto:admin@example.com", vapidPublicKey, vapidPrivateKey);
-  const targets = (subscriptions || []).filter((item) => recipientUids.has(String(item.user_uid).trim().toLowerCase()) && String(item.user_uid).trim().toLowerCase() !== String(activity.requesterUid || "").trim().toLowerCase());
+  // Notify every registered user, including the person who created the activity.
+  // The product requirement is that all users see borrow/return activity.
+  const targets = (subscriptions || []).filter((item) => recipientUids.has(String(item.user_uid).trim().toLowerCase()));
   const results = await Promise.all(targets.map(async (item) => {
     try {
       await webpush.sendNotification({ endpoint: item.endpoint, keys: { p256dh: item.p256dh, auth: item.auth } }, JSON.stringify({ title, body, url: "/history" }));

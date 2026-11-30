@@ -13,3 +13,6 @@ verify_jwt = false
 
 [functions.migrate-users]
 verify_jwt = false
+
+[functions.notify-activity]
+verify_jwt = false
