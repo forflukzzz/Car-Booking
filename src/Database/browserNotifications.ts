@@ -1,4 +1,4 @@
-import iconUrl from "../assets/img/icon.ico";
+const iconUrl = "/icon-192.png";
 
 export const requestBrowserNotificationPermission = async () => {
   if (typeof window === "undefined" || !("Notification" in window)) return false;
