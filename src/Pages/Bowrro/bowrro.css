@@ -1012,3 +1012,10 @@
 @media (max-width: 560px) {
   .car-request-time-trigger { min-height: 40px; padding: 8px 10px; font-size: 13px; }
 }
+
+@media (max-height: 500px) {
+  .picker-dialog { padding: 14px; }
+  .car-request-time-preview { margin: 8px 0 2px; font-size: 26px; }
+  .car-request-time-wheel { height: 132px; padding: 44px 8px; }
+  .picker-dialog-actions { margin-top: 10px; }
+}

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject, type UIEvent } from "react";
+import { createPortal } from "react-dom";
 import carlogo from "../../assets/img/carlogo.png";
 import CalendarDatePicker from "../../Components/CalendarDatePicker";
 import type { Car } from "../../Database/carStorage";
@@ -58,6 +59,7 @@ const RequestTimeField = ({ value, onChange }: RequestTimeFieldProps) => {
   const hourWheelRef = useRef<HTMLDivElement>(null);
   const minuteWheelRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLElement>(null);
+  const scrollResetTimersRef = useRef<{ hour: number | null; minute: number | null }>({ hour: null, minute: null });
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -65,16 +67,31 @@ const RequestTimeField = ({ value, onChange }: RequestTimeFieldProps) => {
     const frame = window.requestAnimationFrame(() => {
       if (hourWheelRef.current) hourWheelRef.current.scrollTop = (hourOptions.length * 2 + hour) * 44;
       if (minuteWheelRef.current) minuteWheelRef.current.scrollTop = (minuteOptions.length * 2 + minute) * 44;
-      dialogRef.current?.focus();
+      dialogRef.current?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [isOpen]);
+
+  useEffect(() => () => {
+    Object.values(scrollResetTimersRef.current).forEach((timer) => {
+      if (timer !== null) window.clearTimeout(timer);
+    });
+  }, []);
 
   const openPicker = () => {
     const initialTime = value || "09:00";
     initialTimeRef.current = initialTime;
     setDraftTime(initialTime);
     setIsOpen(true);
+  };
+
+  const closePicker = () => {
+    (["hour", "minute"] as const).forEach((kind) => {
+      const timer = scrollResetTimersRef.current[kind];
+      if (timer !== null) window.clearTimeout(timer);
+      scrollResetTimersRef.current[kind] = null;
+    });
+    setIsOpen(false);
   };
 
   const updateWheel = (kind: "hour" | "minute", index: number) => {
@@ -89,12 +106,17 @@ const RequestTimeField = ({ value, onChange }: RequestTimeFieldProps) => {
     const position = Math.round(event.currentTarget.scrollTop / 44);
     const index = ((position % options.length) + options.length) % options.length;
     updateWheel(kind, index);
-    if (position < options.length || position >= options.length * 4) {
-      const wheel = event.currentTarget;
-      window.requestAnimationFrame(() => {
-        if (wheel.isConnected) wheel.scrollTop = (options.length * 2 + index) * 44;
-      });
-    }
+    const wheel = event.currentTarget;
+    const timer = scrollResetTimersRef.current[kind];
+    if (timer !== null) window.clearTimeout(timer);
+    scrollResetTimersRef.current[kind] = window.setTimeout(() => {
+      const settledPosition = Math.round(wheel.scrollTop / 44);
+      if (settledPosition < options.length || settledPosition >= options.length * 4) {
+        const settledIndex = ((settledPosition % options.length) + options.length) % options.length;
+        wheel.scrollTop = (options.length * 2 + settledIndex) * 44;
+      }
+      scrollResetTimersRef.current[kind] = null;
+    }, 180);
   };
 
   const renderWheel = (kind: "hour" | "minute", options: string[], selectedValue: string, wheelRef: RefObject<HTMLDivElement | null>) => (
@@ -130,24 +152,27 @@ const RequestTimeField = ({ value, onChange }: RequestTimeFieldProps) => {
         <span>{value || "เลือกเวลา"}</span>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
       </button>
-      {isOpen && <div className="picker-dialog-backdrop" onClick={() => setIsOpen(false)}>
-        <section ref={dialogRef} className="picker-dialog" role="dialog" aria-modal="true" aria-labelledby="car-request-time-title" tabIndex={-1} onClick={(event) => event.stopPropagation()}>
-          <div className="picker-dialog-heading">
-            <div><h2 id="car-request-time-title">เวลาเริ่มใช้</h2></div>
-            <button type="button" aria-label="ปิดตัวเลือกเวลา" onClick={() => setIsOpen(false)}>×</button>
-          </div>
-          <div className="car-request-time-preview" aria-live="polite">{draftTime}</div>
-          <div className="car-request-time-wheels">
-            {renderWheel("hour", hourOptions, selectedHour, hourWheelRef)}
-            <span className="car-request-time-separator" aria-hidden="true">:</span>
-            {renderWheel("minute", minuteOptions, selectedMinute, minuteWheelRef)}
-          </div>
-          <div className="picker-dialog-actions">
-            <button type="button" className="picker-dialog-cancel" onClick={() => setIsOpen(false)}>ยกเลิก</button>
-            <button type="button" className="picker-dialog-confirm" onClick={() => { onChange(draftTime); setIsOpen(false); }}>เลือกเวลานี้</button>
-          </div>
-        </section>
-      </div>}
+      {isOpen && createPortal(
+        <div className="picker-dialog-backdrop" onClick={closePicker}>
+          <section ref={dialogRef} className="picker-dialog" role="dialog" aria-modal="true" aria-labelledby="car-request-time-title" tabIndex={-1} onClick={(event) => event.stopPropagation()}>
+            <div className="picker-dialog-heading">
+              <div><h2 id="car-request-time-title">เวลาเริ่มใช้</h2></div>
+              <button type="button" aria-label="ปิดตัวเลือกเวลา" onClick={closePicker}>×</button>
+            </div>
+            <div className="car-request-time-preview" aria-live="polite">{draftTime}</div>
+            <div className="car-request-time-wheels">
+              {renderWheel("hour", hourOptions, selectedHour, hourWheelRef)}
+              <span className="car-request-time-separator" aria-hidden="true">:</span>
+              {renderWheel("minute", minuteOptions, selectedMinute, minuteWheelRef)}
+            </div>
+            <div className="picker-dialog-actions">
+              <button type="button" className="picker-dialog-cancel" onClick={closePicker}>ยกเลิก</button>
+              <button type="button" className="picker-dialog-confirm" onClick={() => { onChange(draftTime); closePicker(); }}>เลือกเวลานี้</button>
+            </div>
+          </section>
+        </div>,
+        document.body,
+      )}
     </>
   );
 };
