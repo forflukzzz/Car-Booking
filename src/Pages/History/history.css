@@ -1033,8 +1033,6 @@
   }
 
   .borrow-history-date {
-    display: flex;
-    align-items: center;
     white-space: nowrap;
   }
 
@@ -1727,7 +1725,7 @@
 
 .borrow-history-table {
   width: 100%;
-  min-width: 1180px;
+  min-width: 1535px;
   table-layout: fixed;
 }
 

@@ -149,7 +149,7 @@ export default function ReturnPage({
               </label>
               <label className="return-field">
                 วันที่คืน
-                <span className="return-date-input-wrap"><input className="return-date-display" type="text" value={formatDate(returnDate)} readOnly aria-readonly="true" aria-required="true" required /><input ref={returnDateRef} className="return-native-date" type="date" value={returnDate} min={startDate || undefined} onChange={(event) => { setReturnDate(event.target.value); setErrorMessage(""); }} tabIndex={-1} aria-hidden="true" required /><button type="button" aria-label="เลือกวันที่คืน" onClick={() => returnDateRef.current?.showPicker?.()}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4M17 3v4M3 10h18" /></svg></button></span>
+                <span className="return-date-input-wrap"><input className="return-date-display" type="text" value={formatDate(returnDate)} readOnly aria-readonly="true" aria-required="true" required /><input ref={returnDateRef} className="return-native-date" type="date" value={returnDate} min={startDate || undefined} onChange={(event) => { setReturnDate(event.target.value); setErrorMessage(""); }} tabIndex={-1} aria-hidden="true" required /><button type="button" aria-label="เลือกวันที่คืน" onClick={() => { const picker = returnDateRef.current; if (!picker) return; if (picker.showPicker) picker.showPicker(); else picker.click(); }}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4M17 3v4M3 10h18" /></svg></button></span>
               </label>
             </div>
 

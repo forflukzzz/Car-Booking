@@ -92,7 +92,7 @@ const RequestDateField = ({ id, name, label, value, onChange }: RequestDateField
     <label className="car-request-field car-request-date-field">{label}
       <span className="car-request-date-input-wrap">
         <input id={id} name={name} type="text" inputMode="numeric" placeholder="dd/mm/yyyy" value={value} onChange={(event) => onChange(normalizeBuddhistDateInput(event.target.value))} maxLength={10} pattern="\d{2}/\d{2}/\d{4}" required />
-        <button type="button" className="car-request-calendar-button" aria-label={`เลือก${label}`} onClick={() => pickerRef.current?.showPicker?.()}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4M17 3v4M3 10h18" /></svg></button>
+        <button type="button" className="car-request-calendar-button" aria-label={`เลือก${label}`} onClick={() => { const picker = pickerRef.current; if (!picker) return; if (picker.showPicker) picker.showPicker(); else picker.click(); }}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4M17 3v4M3 10h18" /></svg></button>
         <input ref={pickerRef} className="car-request-hidden-date" type="date" value={isoValue} onChange={(event) => { const [year, month, day] = event.target.value.split("-"); onChange(year && month && day ? `${day}/${month}/${Number(year) + 543}` : ""); }} tabIndex={-1} aria-hidden="true" />
       </span>
     </label>
