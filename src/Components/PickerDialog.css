@@ -1,0 +1,89 @@
+.picker-dialog-backdrop {
+  position: fixed;
+  z-index: 1100;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(15, 35, 70, .42);
+  backdrop-filter: blur(5px);
+}
+
+.picker-dialog {
+  width: min(100%, 360px);
+  padding: 21px;
+  border: 1px solid #dce9fb;
+  border-radius: 22px;
+  background: linear-gradient(155deg, #fff, #f4f8ff);
+  box-shadow: 0 24px 70px rgba(13, 49, 103, .28);
+  color: #1d3558;
+  outline: none;
+}
+
+.picker-dialog-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.picker-dialog-heading span {
+  color: #5881bb;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.picker-dialog-heading h2 {
+  margin: 3px 0 0;
+  color: #17365f;
+  font-size: 19px;
+}
+
+.picker-dialog-heading > button {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: #eaf2ff;
+  color: #3574d6;
+  font-size: 23px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.picker-dialog-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 15px;
+}
+
+.picker-dialog-actions button {
+  min-height: 43px;
+  flex: 1;
+  border: 0;
+  border-radius: 11px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.picker-dialog-cancel {
+  background: #eaf0f8;
+  color: #60738e;
+}
+
+.picker-dialog-confirm {
+  background: linear-gradient(135deg, #3985f6, #1760d2);
+  box-shadow: 0 6px 14px rgba(37, 99, 235, .2);
+  color: #fff;
+}
+
+@media (max-width: 560px) {
+  .picker-dialog {
+    padding: 18px;
+    border-radius: 19px;
+  }
+}

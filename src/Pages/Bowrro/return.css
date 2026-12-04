@@ -726,19 +726,6 @@
   }
 }
 
-.return-date-input-wrap { position: relative; display: block; width: 100%; }
-.return-date-input-wrap > input { padding-right: 48px; }
-.return-date-input-wrap .return-native-date { position: absolute; top: 50%; right: 8px; z-index: 1; width: 32px; height: 32px; min-height: 0; margin: 0; padding: 0; border: 0; opacity: 0; pointer-events: auto; transform: translateY(-50%); }
-.return-date-input-wrap .return-date-display { width: 100%; }
-.return-date-input-wrap > button { position: absolute; top: 50%; right: 8px; display: grid; width: 32px; height: 32px; place-items: center; padding: 0; border: 0; border-radius: 8px; background: #f1f3f5; color: #4b5563; cursor: pointer; transform: translateY(-50%); }
-.return-date-input-wrap > button:hover { background: #e5e7eb; color: #111827; }
-.return-date-input-wrap > button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
-.return-date-input-wrap > button { background: #eaf2ff; color: #2563eb; }
-.return-date-input-wrap > button:hover { background: #dbe8ff; color: #1747bd; }
-
-.return-date-input-wrap > input::-webkit-calendar-picker-indicator { opacity: 0; width: 0; height: 0; cursor: pointer; }
-.return-date-input-wrap > input::-webkit-clear-button { display: none; }
-
 /* Mobile return form layout. */
 @media (max-width: 560px) {
   .app-main:has(.return-page) {
@@ -924,15 +911,32 @@
 }
 
 /* Keep required editable fields visibly highlighted at all times. */
-.return-date-display,
 .return-field--mileage input {
   border: 2px solid #3b82f6 !important;
   background: #f5f9ff !important;
   box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.1) !important;
 }
 
-.return-date-display:focus,
-.return-date-display:focus-visible,
+.return-field--required-date {
+  color: #1d5eb5;
+  font-weight: 600;
+}
+
+.return-field--required-date .calendar-date-input-wrap .calendar-date-display {
+  border: 2px solid #3b82f6;
+  background: #f0f7ff;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.12);
+}
+
+.return-field--required-date .calendar-date-button {
+  background: #dcecff;
+  color: #1d5eb5;
+}
+
+.return-field--required-date .calendar-date-button:hover {
+  background: #c9e0ff;
+}
+
 .return-field--mileage input:focus,
 .return-field--mileage input:focus-visible {
   border-color: #2563eb !important;

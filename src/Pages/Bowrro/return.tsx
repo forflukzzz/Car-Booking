@@ -1,5 +1,6 @@
-﻿import { useRef, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import carlogo from "../../assets/img/carlogo.png";
+import CalendarDatePicker from "../../Components/CalendarDatePicker";
 import type { BorrowRecord } from "../History/history";
 import "./return.css";
 
@@ -27,13 +28,21 @@ const formatDate = (date: string) => {
 };
 
 const toDateInputValue = (date: string) => {
-  if (/^\d{4}-\d{2}-\d{2}$/.test(date)) return date;
-  const [day, month, shortYear] = date.split("/");
-  if (!day || !month || !shortYear) {
-    return "";
+  let isoDate = date;
+  const slashDate = date.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})$/);
+  if (slashDate) {
+    const [, day, month, inputYear] = slashDate;
+    const rawYear = Number(inputYear);
+    const year = inputYear.length === 2 ? rawYear + 1957 : rawYear >= 2400 ? rawYear - 543 : rawYear;
+    isoDate = `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
   }
-  const year = Number(shortYear) + 2500 - 543;
-  return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+  const isoMatch = isoDate.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!isoMatch) return "";
+  const year = Number(isoMatch[1]);
+  const month = Number(isoMatch[2]) - 1;
+  const day = Number(isoMatch[3]);
+  const parsedDate = new Date(year, month, day);
+  return parsedDate.getFullYear() === year && parsedDate.getMonth() === month && parsedDate.getDate() === day ? isoDate : "";
 };
 
 const getRequesterName = (requester: string) => requester.replace(/\s*\(UID:\s*[^)]+\)\s*$/i, "").trim();
@@ -55,13 +64,15 @@ export default function ReturnPage({
   const [saveError, setSaveError] = useState("");
   const [isSavingReturn, setIsSavingReturn] = useState(false);
   const [pendingReturn, setPendingReturn] = useState<ReturnDetails | null>(null);
-  const returnDateRef = useRef<HTMLInputElement>(null);
-
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
     if (!returnDate) {
       setErrorMessage("กรุณาเลือกวันที่คืนรถ");
+      return;
+    }
+    if (startDate && returnDate < startDate) {
+      setErrorMessage("วันที่คืนต้องไม่ก่อนวันที่ยืม");
       return;
     }
 
@@ -147,10 +158,7 @@ export default function ReturnPage({
                   aria-readonly="true"
                 />
               </label>
-              <label className="return-field">
-                วันที่คืน
-                <span className="return-date-input-wrap"><input className="return-date-display" type="text" value={formatDate(returnDate)} readOnly aria-readonly="true" aria-required="true" required /><input ref={returnDateRef} className="return-native-date" type="date" value={returnDate} min={startDate || undefined} onChange={(event) => { setReturnDate(event.target.value); setErrorMessage(""); }} tabIndex={-1} aria-hidden="true" required /><button type="button" aria-label="เลือกวันที่คืน" onClick={() => { const picker = returnDateRef.current; if (!picker) return; if (picker.showPicker) picker.showPicker(); else picker.click(); }}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4M17 3v4M3 10h18" /></svg></button></span>
-              </label>
+              <CalendarDatePicker id="return-date" name="returnDate" label="วันที่คืน" fieldClassName="return-field return-field--required-date" value={returnDate} min={startDate || undefined} onChange={(date) => { setReturnDate(date); setErrorMessage(""); }} />
             </div>
 
             <label className="return-field return-field--readonly">

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type RefObject, type UIEvent } from "react";
 import carlogo from "../../assets/img/carlogo.png";
+import CalendarDatePicker from "../../Components/CalendarDatePicker";
 import type { Car } from "../../Database/carStorage";
 import type { BorrowRecord } from "../History/history";
 import { supabase } from "../../Database/supabase";
@@ -21,26 +22,10 @@ type CarRequestProps = {
   onSaved: (carId: number) => Promise<void>;
 };
 
-const toIsoDate = (value: string) => {
-  const [day, month, year] = value.split("/");
-  const christianYear = Number(year) >= 2400 ? Number(year) - 543 : Number(year);
-  return `${christianYear}-${month}-${day}`;
-};
-
-const isValidDateInput = (value: string) => {
-  if (!/^\d{2}\/\d{2}\/\d{4}$/.test(value)) return false;
-  const [day, month, inputYear] = value.split("/").map(Number);
-  const year = inputYear >= 2400 ? inputYear - 543 : inputYear;
-  const date = new Date(year, month - 1, day);
-  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
-};
-
 const isValidTimeInput = (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 
 const hourOptions = Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, "0"));
 const minuteOptions = Array.from({ length: 60 }, (_, minute) => String(minute).padStart(2, "0"));
-const thaiMonths = ["มกราคม", "กุมภาพันธ์", "มีนาคม", "เมษายน", "พฤษภาคม", "มิถุนายน", "กรกฎาคม", "สิงหาคม", "กันยายน", "ตุลาคม", "พฤศจิกายน", "ธันวาคม"];
-const thaiWeekdays = ["อา", "จ", "อ", "พ", "พฤ", "ศ", "ส"];
 
 const subtractMinutes = (time: string, minutes: number) => {
   const [hour, minute] = time.split(":").map(Number);
@@ -59,93 +44,6 @@ const formatDisplayDate = (value?: string) => {
     return `${slash[1].padStart(2, "0")}/${slash[2].padStart(2, "0")}/${year < 2400 ? year + 543 : year}`;
   }
   return value;
-};
-
-type RequestDateFieldProps = {
-  id: string;
-  name: string;
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-};
-
-const RequestDateField = ({ id, name, label, value, onChange }: RequestDateFieldProps) => {
-  const [isOpen, setIsOpen] = useState(false);
-  const [draftDate, setDraftDate] = useState(value);
-  const [visibleMonth, setVisibleMonth] = useState(() => {
-    const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), 1);
-  });
-  const dialogRef = useRef<HTMLElement>(null);
-  const selectedDateParts = draftDate.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-  const selectedDate = selectedDateParts && isValidDateInput(draftDate)
-    ? new Date(Number(selectedDateParts[3]) >= 2400 ? Number(selectedDateParts[3]) - 543 : Number(selectedDateParts[3]), Number(selectedDateParts[2]) - 1, Number(selectedDateParts[1]))
-    : null;
-  const firstWeekday = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), 1).getDay();
-  const daysInMonth = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + 1, 0).getDate();
-  const calendarCellCount = Math.ceil((firstWeekday + daysInMonth) / 7) * 7;
-  const today = new Date();
-  const isSameDate = (first: Date | null, second: Date) => Boolean(first && first.getFullYear() === second.getFullYear() && first.getMonth() === second.getMonth() && first.getDate() === second.getDate());
-
-  useEffect(() => {
-    if (!isOpen) return undefined;
-    const frame = window.requestAnimationFrame(() => dialogRef.current?.focus());
-    return () => window.cancelAnimationFrame(frame);
-  }, [isOpen]);
-
-  const openCalendar = () => {
-    const initialDate = isValidDateInput(value)
-      ? (() => {
-        const [day, month, year] = value.split("/").map(Number);
-        return new Date(year >= 2400 ? year - 543 : year, month - 1, day);
-      })()
-      : new Date();
-    setDraftDate(`${String(initialDate.getDate()).padStart(2, "0")}/${String(initialDate.getMonth() + 1).padStart(2, "0")}/${initialDate.getFullYear() + 543}`);
-    setVisibleMonth(new Date(initialDate.getFullYear(), initialDate.getMonth(), 1));
-    setIsOpen(true);
-  };
-
-  const chooseCalendarDate = (day: number) => {
-    const date = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), day);
-    setDraftDate(`${String(day).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")}/${date.getFullYear() + 543}`);
-  };
-
-  return (
-    <>
-      <label className="car-request-field car-request-date-field">{label}
-        <span className="car-request-date-input-wrap">
-          <input id={id} name={name} type="text" placeholder="dd/mm/yyyy" value={value} readOnly onClick={openCalendar} required />
-          <button type="button" className="car-request-calendar-button" aria-label={`เลือก${label}`} aria-haspopup="dialog" aria-expanded={isOpen} onClick={openCalendar}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M7 3v4M17 3v4M3 10h18" /></svg></button>
-        </span>
-      </label>
-      {isOpen && <div className="car-request-time-backdrop" onClick={() => setIsOpen(false)}>
-        <section ref={dialogRef} className="car-request-time-dialog" role="dialog" aria-modal="true" aria-labelledby={`${id}-calendar-title`} tabIndex={-1} onClick={(event) => event.stopPropagation()}>
-          <div className="car-request-time-dialog-heading">
-            <div><h2 id={`${id}-calendar-title`}>เลือกวันใช้งาน</h2></div>
-            <button type="button" aria-label="ปิดปฏิทิน" onClick={() => setIsOpen(false)}>×</button>
-          </div>
-          <div className="car-request-calendar-navigation">
-            <button type="button" aria-label="เดือนก่อนหน้า" onClick={() => setVisibleMonth((month) => new Date(month.getFullYear(), month.getMonth() - 1, 1))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg></button>
-            <span>{thaiMonths[visibleMonth.getMonth()]} {visibleMonth.getFullYear() + 543}</span>
-            <button type="button" aria-label="เดือนถัดไป" onClick={() => setVisibleMonth((month) => new Date(month.getFullYear(), month.getMonth() + 1, 1))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg></button>
-          </div>
-          <div className="car-request-calendar-grid">
-            {thaiWeekdays.map((weekday) => <span key={weekday} className="car-request-calendar-weekday">{weekday}</span>)}
-            {Array.from({ length: calendarCellCount }, (_, index) => {
-              const day = index - firstWeekday + 1;
-              if (day < 1 || day > daysInMonth) return <span key={`empty-${index}`} aria-hidden="true" />;
-              const date = new Date(visibleMonth.getFullYear(), visibleMonth.getMonth(), day);
-              return <button key={day} type="button" className={`car-request-calendar-day${isSameDate(date, today) ? " is-today" : ""}`} aria-label={`${day} ${thaiMonths[visibleMonth.getMonth()]} ${visibleMonth.getFullYear() + 543}`} aria-pressed={isSameDate(selectedDate, date)} onClick={() => chooseCalendarDate(day)}>{day}</button>;
-            })}
-          </div>
-          <div className="car-request-time-actions">
-            <button type="button" className="car-request-time-cancel" onClick={() => setIsOpen(false)}>ยกเลิก</button>
-            <button type="button" className="car-request-time-confirm" onClick={() => { onChange(draftDate); setIsOpen(false); }}>เลือกวันที่นี้</button>
-          </div>
-        </section>
-      </div>}
-    </>
-  );
 };
 
 type RequestTimeFieldProps = {
@@ -232,9 +130,9 @@ const RequestTimeField = ({ value, onChange }: RequestTimeFieldProps) => {
         <span>{value || "เลือกเวลา"}</span>
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
       </button>
-      {isOpen && <div className="car-request-time-backdrop" onClick={() => setIsOpen(false)}>
-        <section ref={dialogRef} className="car-request-time-dialog" role="dialog" aria-modal="true" aria-labelledby="car-request-time-title" tabIndex={-1} onClick={(event) => event.stopPropagation()}>
-          <div className="car-request-time-dialog-heading">
+      {isOpen && <div className="picker-dialog-backdrop" onClick={() => setIsOpen(false)}>
+        <section ref={dialogRef} className="picker-dialog" role="dialog" aria-modal="true" aria-labelledby="car-request-time-title" tabIndex={-1} onClick={(event) => event.stopPropagation()}>
+          <div className="picker-dialog-heading">
             <div><h2 id="car-request-time-title">เวลาเริ่มใช้</h2></div>
             <button type="button" aria-label="ปิดตัวเลือกเวลา" onClick={() => setIsOpen(false)}>×</button>
           </div>
@@ -244,9 +142,9 @@ const RequestTimeField = ({ value, onChange }: RequestTimeFieldProps) => {
             <span className="car-request-time-separator" aria-hidden="true">:</span>
             {renderWheel("minute", minuteOptions, selectedMinute, minuteWheelRef)}
           </div>
-          <div className="car-request-time-actions">
-            <button type="button" className="car-request-time-cancel" onClick={() => setIsOpen(false)}>ยกเลิก</button>
-            <button type="button" className="car-request-time-confirm" onClick={() => { onChange(draftTime); setIsOpen(false); }}>เลือกเวลานี้</button>
+          <div className="picker-dialog-actions">
+            <button type="button" className="picker-dialog-cancel" onClick={() => setIsOpen(false)}>ยกเลิก</button>
+            <button type="button" className="picker-dialog-confirm" onClick={() => { onChange(draftTime); setIsOpen(false); }}>เลือกเวลานี้</button>
           </div>
         </section>
       </div>}
@@ -279,7 +177,7 @@ export default function Bowrro({ car, requesterName, requesterUid, records = [],
     event.preventDefault();
     const cleanRequester = requester.trim();
     const cleanPurpose = purpose.trim();
-    if (!cleanRequester || !cleanPurpose || isSubmitting || !isValidDateInput(startDate) || !isValidTimeInput(startTime)) {
+    if (!cleanRequester || !cleanPurpose || isSubmitting || !startDate || !isValidTimeInput(startTime)) {
       setSubmitMessage("กรุณากรอกวันที่และเวลาให้ครบ เช่น 13:30");
       return;
     }
@@ -294,8 +192,8 @@ export default function Bowrro({ car, requesterName, requesterUid, records = [],
   const confirmSubmit = async () => {
     const cleanRequester = requester.trim();
     const cleanPurpose = purpose.trim();
-    if (!cleanRequester || !cleanPurpose || isSubmitting || !isValidDateInput(startDate) || !isValidTimeInput(startTime)) return;
-    const isoStartDate = toIsoDate(startDate);
+    if (!cleanRequester || !cleanPurpose || isSubmitting || !startDate || !isValidTimeInput(startTime)) return;
+    const isoStartDate = startDate;
     const now = new Date();
     const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     const currentTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
@@ -350,13 +248,13 @@ export default function Bowrro({ car, requesterName, requesterUid, records = [],
           </dl>
         </section>
         <section className="car-request-form-panel" aria-labelledby="car-request-title">
-          <div className="car-request-form-heading"><span>รายละเอียดการจอง</span><h2 id="car-request-title">กรอกข้อมูลขอใช้รถ</h2><p>ระบุผู้ขอ วันใช้งาน และวัตถุประสงค์</p></div>
+          <div className="car-request-form-heading"><h2 id="car-request-title">กรอกข้อมูลขอใช้รถ</h2><p>ระบุผู้ขอ วันใช้งาน และวัตถุประสงค์</p></div>
           <form onSubmit={handleSubmit}>
             <label className="car-request-field car-request-field--requester">ชื่อผู้ขอใช้รถ
               <input id="borrow-requester" name="requester" type="text" value={requester} onChange={(event) => setRequester(event.target.value)} placeholder="พิมพ์ชื่อผู้ขอใช้รถ" autoComplete="off" required />
             </label>
             <div className="car-request-date-fields">
-              <RequestDateField id="borrow-start-date" name="startDate" label="วันที่เริ่มใช้" value={startDate} onChange={setStartDate} />
+              <CalendarDatePicker id="borrow-start-date" name="startDate" label="วันที่เริ่มใช้" fieldClassName="car-request-field car-request-date-field" value={startDate} onChange={setStartDate} />
               <label className="car-request-field">เวลาเริ่มใช้
                 <RequestTimeField value={startTime} onChange={setStartTime} />
               </label>
