@@ -121,7 +121,7 @@ const RequestDateField = ({ id, name, label, value, onChange }: RequestDateField
       {isOpen && <div className="car-request-time-backdrop" onClick={() => setIsOpen(false)}>
         <section ref={dialogRef} className="car-request-time-dialog" role="dialog" aria-modal="true" aria-labelledby={`${id}-calendar-title`} tabIndex={-1} onClick={(event) => event.stopPropagation()}>
           <div className="car-request-time-dialog-heading">
-            <div><span>ปฏิทิน พ.ศ.</span><h2 id={`${id}-calendar-title`}>เลือกวันใช้งาน</h2></div>
+            <div><h2 id={`${id}-calendar-title`}>เลือกวันใช้งาน</h2></div>
             <button type="button" aria-label="ปิดปฏิทิน" onClick={() => setIsOpen(false)}>×</button>
           </div>
           <div className="car-request-calendar-navigation">
