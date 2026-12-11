@@ -714,6 +714,31 @@
   box-shadow: 0 0 0 3px rgba(8, 103, 249, 0.1);
 }
 
+.borrow-history-export {
+  min-height: 42px;
+  padding: 0 15px;
+  border: 1px solid #16824b;
+  border-radius: 12px;
+  background: #eaf7ef;
+  color: #126b3d;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.borrow-history-export:hover:not(:disabled) {
+  border-color: #106b3c;
+  background: #d9f0e2;
+}
+
+.borrow-history-export:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .borrow-history-month select option {
   padding: 9px 12px;
   background: #ffffff;
@@ -1642,6 +1667,11 @@
   .borrow-history-page {
     padding-right: 13px;
     padding-left: 13px;
+  }
+
+  .borrow-history-export {
+    grid-column: 1 / -1;
+    justify-self: start;
   }
 }
 

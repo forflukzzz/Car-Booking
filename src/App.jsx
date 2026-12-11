@@ -502,6 +502,7 @@ function App() {
             records={borrowRecords}
             storageError={storageError}
             userUid={currentUser?.uid}
+            isAdmin={currentUser?.role === "admin"}
           />
         );
       case "vehicle-return":
@@ -519,6 +520,7 @@ function App() {
             records={borrowRecords}
             storageError={storageError}
             userUid={currentUser?.uid}
+            isAdmin={currentUser?.role === "admin"}
           />
         );
       case "profile":
