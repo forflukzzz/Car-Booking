@@ -93,8 +93,16 @@ const CarIcon = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 11
 
 const DataCar = ({ cars, records, serviceRecords = [], carLoadError, userUid, onViewDetails, onRequest, onReturn, onCancelReservation }: DataCarProps) => {
   const [reservationToCancel, setReservationToCancel] = useState<BorrowRecord | null>(null);
+  const availableCount = cars.filter((car) => car.status === "available").length;
+  const busyCount = cars.filter((car) => car.status === "busy").length;
+  const reservedCount = cars.filter((car) => car.status === "reserved").length;
   return <main className="datacar-page">
   <div className="datacar-container">
+    <div className="datacar-mobile-stats" aria-label="สรุปสถานะรถยนต์">
+      <div className="datacar-mobile-stat datacar-mobile-stat--available"><strong>{availableCount}</strong><span>ว่าง</span></div>
+      <div className="datacar-mobile-stat datacar-mobile-stat--busy"><strong>{busyCount}</strong><span>กำลังใช้งาน</span></div>
+      <div className="datacar-mobile-stat datacar-mobile-stat--reserved"><strong>{reservedCount}</strong><span>จอง</span></div>
+    </div>
     <div className="datacar-overview"><div className="datacar-overview-icon"><CarIcon /></div><div><strong>{cars.length}</strong><span> คัน</span><p>รถยนต์ทั้งหมดในระบบ</p></div><div className="datacar-legend"><span><i className="is-available" />{STATUS_TEXT.available}</span><span><i className="is-busy" />กำลังใช้งาน</span><span><i className="is-reserved" />จองแล้ว</span></div></div>
     {carLoadError && <p className="datacar-load-error" role="alert">โหลดข้อมูลรถไม่สำเร็จ: {carLoadError}</p>}
     <section className="datacar-grid" aria-label="รายการรถยนต์">{cars.map((car) => { const activeUse = car.status === "available" ? undefined : getActiveUse(car, records); const nextReservation = getNextReservation(car, records); const isOwner = Boolean(activeUse && userUid && (activeUse.requesterUid === userUid || activeUse.requester.includes(`UID: ${userUid}`))); const latestIssueRecord = getLatestIssueRecord(car, records); const usageIssueResolved = Boolean(latestIssueRecord && serviceRecords.some((record) => record.recordType === "service-center" && record.relatedBorrowRecordId === latestIssueRecord.id)); const usageIssueAlert = latestIssueRecord?.issueReport?.trim() && !usageIssueResolved ? `ปัญหาระหว่างใช้งาน: ${latestIssueRecord.issueReport.trim()}` : ""; const carAlert = [getCarAlert(car, serviceRecords), usageIssueAlert].filter(Boolean).join(" / "); return (<article key={car.id} className={`car-card car-card--${car.status}`}>

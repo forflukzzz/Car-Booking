@@ -1821,6 +1821,7 @@
 @media (max-width: 560px) {
   .borrow-history-scroll {
     max-height: calc(100dvh - 250px);
+    touch-action: pan-y;
   }
 }
 
