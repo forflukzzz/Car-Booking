@@ -936,6 +936,7 @@
   margin: 14px 0 4px;
   color: #1762cb;
   font-size: 34px;
+  font-family: "Prompt", "Noto Sans Thai", sans-serif;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
   letter-spacing: .04em;
@@ -985,6 +986,7 @@
   background: transparent;
   color: #8293ac;
   font: inherit;
+  font-family: "Prompt", "Noto Sans Thai", sans-serif;
   font-size: 17px;
   font-variant-numeric: tabular-nums;
   scroll-snap-align: center;
@@ -1005,6 +1007,7 @@
   margin-top: 20px;
   color: #4380dc;
   font-size: 25px;
+  font-family: "Prompt", "Noto Sans Thai", sans-serif;
   font-weight: 700;
   text-align: center;
 }

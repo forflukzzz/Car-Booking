@@ -1821,6 +1821,26 @@
 @media (max-width: 560px) {
   .borrow-history-scroll {
     max-height: calc(100dvh - 250px);
-    touch-action: none;
+  }
+}
+
+@media (max-width: 560px) {
+  html:has(.borrow-history-page),
+  body:has(.borrow-history-page),
+  #root:has(.borrow-history-page) {
+    height: auto;
+    min-height: 100dvh;
+  }
+
+  body:has(.borrow-history-page) {
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+
+  .app-layout:has(.borrow-history-page),
+  .app-main:has(.borrow-history-page) {
+    height: auto;
+    min-height: 100dvh;
+    overflow: visible;
   }
 }

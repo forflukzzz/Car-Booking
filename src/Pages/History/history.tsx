@@ -1,6 +1,5 @@
 ﻿import { useState } from "react";
 import "./history.css";
-import { useRef } from "react";
 
 export type BorrowStatus = "in-use" | "reserved" | "returned" | "cancelled";
 export type BorrowRecord = {
@@ -48,7 +47,6 @@ export default function History({ onNewRequest, onReturn, onCancelReservation, r
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedMonth, setSelectedMonth] = useState("");
   const [pendingCancellation, setPendingCancellation] = useState<BorrowRecord | null>(null);
-  const touchGestureRef = useRef({ x: 0, y: 0, axis: null as "x" | "y" | null });
   const counts = {
     inUse: records.filter((record) => record.status === "in-use").length,
     reserved: records.filter((record) => record.status === "reserved").length,
@@ -141,27 +139,7 @@ export default function History({ onNewRequest, onReturn, onCancelReservation, r
     onCancelReservation(pendingCancellation.id);
     setPendingCancellation(null);
   };
-  const handleHistoryTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
-    const touch = event.touches[0];
-    touchGestureRef.current = { x: touch.clientX, y: touch.clientY, axis: null };
-  };
-  const handleHistoryTouchMove = (event: React.TouchEvent<HTMLDivElement>) => {
-    const touch = event.touches[0];
-    const gesture = touchGestureRef.current;
-    const deltaX = touch.clientX - gesture.x;
-    const deltaY = touch.clientY - gesture.y;
-    if (!gesture.axis && Math.max(Math.abs(deltaX), Math.abs(deltaY)) > 5) {
-      gesture.axis = Math.abs(deltaX) >= Math.abs(deltaY) ? "x" : "y";
-    }
-    const scrollElement = event.currentTarget.querySelector<HTMLDivElement>(".borrow-history-scroll");
-    if (!scrollElement || !gesture.axis) return;
-    if (gesture.axis === "x") scrollElement.scrollLeft -= deltaX;
-    else scrollElement.scrollTop -= deltaY;
-    gesture.x = touch.clientX;
-    gesture.y = touch.clientY;
-  };
-
-  return <main className="borrow-history-page" onTouchStart={handleHistoryTouchStart} onTouchMove={handleHistoryTouchMove}>
+  return <main className="borrow-history-page">
     {storageError && <p className="borrow-history-storage-error" role="alert">ไม่สามารถโหลดข้อมูลได้: {storageError}</p>}
     <section className="borrow-history-summary" aria-label="สรุปประวัติการใช้รถ"><article className="borrow-history-stat borrow-history-stat--total"><span className="borrow-history-stat-icon" aria-hidden="true">▣</span><div><p>รายการทั้งหมด</p><strong>{records.length}</strong></div></article><article className="borrow-history-stat borrow-history-stat--active"><span className="borrow-history-stat-icon" aria-hidden="true">▶</span><div><p>กำลังใช้งาน</p><strong>{counts.inUse}</strong></div></article><article className="borrow-history-stat borrow-history-stat--reserved"><span className="borrow-history-stat-icon" aria-hidden="true">◆</span><div><p>จองรถ</p><strong>{counts.reserved}</strong></div></article><article className="borrow-history-stat borrow-history-stat--returned"><span className="borrow-history-stat-icon" aria-hidden="true">✓</span><div><p>คืนรถแล้ว</p><strong>{counts.returned}</strong></div></article><article className="borrow-history-stat borrow-history-stat--cancelled"><span className="borrow-history-stat-icon" aria-hidden="true">×</span><div><p>ยกเลิกแล้ว</p><strong>{counts.cancelled}</strong></div></article></section>
     <section className="borrow-history-panel"><div className="borrow-history-panel-heading"><div><h2>รายการยืมและจองรถ</h2><p>รายละเอียดการใช้งานและการคืนรถ</p></div><div className="borrow-history-tools"><label className="borrow-history-month"><span>กรองเดือน</span><select value={selectedMonth} onChange={(event) => setSelectedMonth(event.target.value)} aria-label="กรองรายการตามเดือน"><option value="">ทุกเดือน</option>{availableMonths.map((month) => <option key={month} value={month}>{new Intl.DateTimeFormat("th-TH", { month: "long" }).format(new Date(2024, Number(month) - 1, 1))}</option>)}</select></label><label className="borrow-history-search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8" /><path d="m16 16 5 5" /></svg><input type="search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)} placeholder="ค้นหาทะเบียนรถ ผู้ขอใช้ UID หรือสถานะ..." aria-label="ค้นหาประวัติการใช้รถ" />{searchQuery && <button type="button" className="borrow-history-search-clear" onClick={() => setSearchQuery("")} aria-label="ล้างการค้นหา">×</button>}</label>{isAdmin && <button className="borrow-history-export" type="button" onClick={exportToExcel} disabled={filteredRecords.length === 0}>ส่งออก Excel</button>}<span className="borrow-history-total">{normalizedQuery || selectedMonth ? `${filteredRecords.length} / ${records.length} รายการ` : `${records.length} รายการ`}</span></div></div>

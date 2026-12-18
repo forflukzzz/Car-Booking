@@ -25,6 +25,14 @@ type CarRequestProps = {
 
 const isValidTimeInput = (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 
+const getCurrentDateTime = () => {
+  const now = new Date();
+  return {
+    date: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`,
+    time: `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`,
+  };
+};
+
 const hourOptions = Array.from({ length: 24 }, (_, hour) => String(hour).padStart(2, "0"));
 const minuteOptions = Array.from({ length: 60 }, (_, minute) => String(minute).padStart(2, "0"));
 
@@ -179,8 +187,8 @@ const RequestTimeField = ({ value, onChange }: RequestTimeFieldProps) => {
 
 export default function Bowrro({ car, requesterName, requesterUid, records = [], onCancel, onSaved }: CarRequestProps) {
   const [requester, setRequester] = useState(requesterName || "");
-  const [startDate, setStartDate] = useState("");
-  const [startTime, setStartTime] = useState("");
+  const [startDateTime, setStartDateTime] = useState(getCurrentDateTime);
+  const { date: startDate, time: startTime } = startDateTime;
   const [purpose, setPurpose] = useState("");
   const [submitMessage, setSubmitMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -279,9 +287,9 @@ export default function Bowrro({ car, requesterName, requesterUid, records = [],
               <input id="borrow-requester" name="requester" type="text" value={requester} onChange={(event) => setRequester(event.target.value)} placeholder="พิมพ์ชื่อผู้ขอใช้รถ" autoComplete="off" required />
             </label>
             <div className="car-request-date-fields">
-              <CalendarDatePicker id="borrow-start-date" name="startDate" label="วันที่เริ่มใช้" fieldClassName="car-request-field car-request-date-field" value={startDate} onChange={setStartDate} />
+              <CalendarDatePicker id="borrow-start-date" name="startDate" label="วันที่เริ่มใช้" fieldClassName="car-request-field car-request-date-field" value={startDate} onChange={(date) => setStartDateTime((current) => ({ ...current, date }))} />
               <label className="car-request-field">เวลาเริ่มใช้
-                <RequestTimeField value={startTime} onChange={setStartTime} />
+                <RequestTimeField value={startTime} onChange={(time) => setStartDateTime((current) => ({ ...current, time }))} />
               </label>
             </div>
             {nextReservation && automaticEndTime && <p className="car-request-queue-notice">รถมีการจอง จะใช้วันที่ <strong>{formatDisplayDate(nextReservation.date)}</strong> เวลา <strong>{nextReservation.startTime} น.</strong> ถ้าคุณจะใช้รถ กรุณาคืนก่อน วันที่ <strong>{formatDisplayDate(nextReservation.date)}</strong> เวลา <strong>{automaticEndTime} น.</strong> (ก่อน15 นาที)</p>}

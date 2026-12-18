@@ -80,7 +80,7 @@ export default function CalendarDatePicker({ id, name, label, fieldClassName, va
       {isOpen && <div className="picker-dialog-backdrop" onClick={() => setIsOpen(false)}>
         <section ref={dialogRef} className="picker-dialog" role="dialog" aria-modal="true" aria-labelledby={`${id}-calendar-title`} tabIndex={-1} onClick={(event) => event.stopPropagation()}>
           <div className="picker-dialog-heading">
-            <div><span>ปฏิทิน พ.ศ.</span><h2 id={`${id}-calendar-title`}>เลือก{label}</h2></div>
+            <div><h2 id={`${id}-calendar-title`}>เลือก{label}</h2></div>
             <button type="button" aria-label="ปิดปฏิทิน" onClick={() => setIsOpen(false)}>×</button>
           </div>
           <div className="calendar-date-month-navigation">
