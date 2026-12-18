@@ -192,3 +192,31 @@
   .admin-reset-actions { width: 100%; }
   .admin-reset-actions input { flex: 1; width: auto; }
 }
+
+.admin-setting-layout.show-users .admin-user-directory-list {
+  height: 520px;
+  overflow: hidden;
+}
+
+.admin-setting-layout.show-users .admin-user-directory-list .admin-users {
+  height: 430px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.admin-setting-layout.show-users .admin-user-directory-list .admin-user-row--heading {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+}
+
+@media (max-width: 520px) {
+  .admin-setting-layout.show-users .admin-user-directory-list {
+    height: 460px;
+  }
+
+  .admin-setting-layout.show-users .admin-user-directory-list .admin-users {
+    height: 370px;
+  }
+}

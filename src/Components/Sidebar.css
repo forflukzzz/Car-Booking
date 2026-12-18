@@ -83,6 +83,14 @@
   stroke-width: 1.8;
 }
 
+.sidebar-icon {
+  color: #fff;
+}
+
+.sidebar-icon img {
+  filter: brightness(0) invert(1);
+}
+
 .sidebar-nav-item:last-child .sidebar-icon svg { fill: currentColor; stroke: currentColor; }
 
 .sidebar-nav-label {

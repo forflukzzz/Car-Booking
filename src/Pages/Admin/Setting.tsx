@@ -208,7 +208,7 @@ export default function Setting({ users, cars, carLoadError, passwordResetReques
             <button className="admin-primary-button" type="submit">{editingUserId === null ? "+ เพิ่มผู้ใช้" : "บันทึกการแก้ไข"}</button>
             {editingUserId !== null && <button className="admin-cancel-edit" type="button" onClick={cancelEditUser}>ยกเลิกการแก้ไข</button>}
           </form>
-          <section className="admin-user-list">
+          <section className="admin-user-list admin-user-directory-list">
             <div className="admin-card-title"><span className="admin-card-number admin-card-number--blue">2</span><div><h2>ผู้ใช้งานในระบบ</h2><p>{visibleUsers.length} บัญชีที่ลงทะเบียนไว้</p></div><span className="admin-user-count">{visibleUsers.length}</span></div>
             <div className="admin-users"><div className="admin-user-row admin-user-row--heading"><span>ผู้ใช้งาน</span><span>UID</span><span>สิทธิ์</span><span>จัดการ</span></div>
               {visibleUsers.map((user) => <div className="admin-user-row" key={user.id}><div className="admin-user-name"><span className="admin-user-avatar"><UserIcon /></span><strong>{user.name}</strong></div><span className="admin-user-uid">{user.uid}</span><span>{user.role === "manager" ? "Manager" : "User"}</span><div className="admin-user-actions"><button className="admin-edit-button" type="button" onClick={() => editUser(user)}>แก้ไข</button><button className="admin-delete-button" type="button" onClick={() => removeUser(user.id)}>ลบ</button></div></div>)}
