@@ -15,6 +15,7 @@ import Login from "./Pages/Login/Login";
 import { readBorrowRecords, updateBorrowRecord } from "./Database/borrowStorage";
 import { createCar, deleteCar as deleteCarFromDatabase, readCars, updateCar as updateCarInDatabase, updateCarStatus, updateCarUsage } from "./Database/carStorage";
 import { createCarServiceRecord, readCarServiceRecords } from "./Database/carServiceStorage";
+import { normalizeIssueReport } from "./Database/issueReports";
 import { approvePasswordReset, clearStoredDirectoryUser, createDirectoryUser, deleteDirectoryUser, readDirectoryUsers, readPasswordResetRequests, readSignedInDirectoryUser, saveSignedInUser, updateDirectoryUser } from "./Database/userDirectory";
 import { supabase } from "./Database/supabase";
 import { requestBrowserNotificationPermission, showBrowserNotification } from "./Database/browserNotifications";
@@ -260,6 +261,7 @@ function App() {
 
   const completeReturn = async (details) => {
     try {
+      const issueReport = normalizeIssueReport(details.issueReport);
       const returnedRecord = borrowRecords.find((record) => record.id === details.id);
       const returnedCar = returnedRecord
         ? cars.find((car) => car.id === returnedRecord.carId || car.plate === returnedRecord.plate)
@@ -270,20 +272,20 @@ function App() {
       const returnTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
       const updated = await updateBorrowRecord(details.id, { date: formatBookingDate(details.startDate), requester: details.requester, purpose: details.purpose, endMileage: details.mileage, returnDate: `${details.returnDate} ${returnTime}`, distance: details.distance, status: "returned" });
       void notifyPushActivity({ type: "return", requester: details.requester, requesterUid: details.requester.match(/\(UID:\s*([^)]+)\)/i)?.[1], model: returnedRecord.model, plate: returnedRecord.plate, date: details.returnDate, returnTime }).catch((error) => console.warn("Return notification failed", error));
-      if (details.issueReport?.trim()) {
+      if (issueReport) {
         const { error: issueError } = await supabase.from("vehicle_issue_reports").insert({
           borrow_record_id: details.id,
           car_id: returnedCar.id,
           plate: returnedRecord.plate,
           model: returnedRecord.model,
           requester: details.requester,
-          issue_description: details.issueReport.trim(),
+          issue_description: issueReport,
         });
         if (issueError) throw issueError;
-        void notifyPushActivity({ type: "issue", requester: details.requester, requesterUid: details.requester.match(/\(UID:\s*([^\)]+)\)/i)?.[1], model: returnedRecord.model, plate: returnedRecord.plate, issueReport: details.issueReport.trim() }).catch((error) => { console.error(error); setNotificationToast({ title: "ส่งแจ้งเตือน Manager ไม่สำเร็จ", body: error instanceof Error ? error.message : "กรุณาตรวจสอบการตั้งค่า Push Notification" }); window.setTimeout(() => setNotificationToast(null), 6000); });
+        void notifyPushActivity({ type: "issue", requester: details.requester, requesterUid: details.requester.match(/\(UID:\s*([^\)]+)\)/i)?.[1], model: returnedRecord.model, plate: returnedRecord.plate, issueReport }).catch((error) => { console.error(error); setNotificationToast({ title: "ส่งแจ้งเตือน Manager ไม่สำเร็จ", body: error instanceof Error ? error.message : "กรุณาตรวจสอบการตั้งค่า Push Notification" }); window.setTimeout(() => setNotificationToast(null), 6000); });
       }
       const savedCar = await updateCarUsage(returnedCar.id, details.mileage, details.returnDate);
-      setBorrowRecords((records) => records.map((record) => record.id === updated.id ? { ...updated, issueReport: details.issueReport?.trim() || undefined } : record));
+      setBorrowRecords((records) => records.map((record) => record.id === updated.id ? { ...updated, issueReport: issueReport || undefined } : record));
       setCars((currentCars) => currentCars.map((car) => car.id === savedCar.id ? savedCar : car));
       setSelectedCar((currentCar) => currentCar?.id === savedCar.id ? savedCar : currentCar);
       setStorageError(null);
@@ -427,11 +429,12 @@ function App() {
 
   const renderPage = () => {
     const canManage = currentUser && ["admin", "manager"].includes(currentUser.role);
+    const canViewIssueReports = currentUser?.role === "admin" || currentUser?.role === "manager";
     if (activePage === "settings" && currentUser?.role !== "admin") {
-      return <DataCar cars={cars} records={borrowRecords} serviceRecords={carServiceRecords} carLoadError={carLoadError} onViewDetails={openCarDetail} onRequest={openCarRequest} userUid={currentUser?.uid} onReturn={openReturn} onCancelReservation={cancelReservation} />;
+      return <DataCar cars={cars} records={borrowRecords} serviceRecords={carServiceRecords} carLoadError={carLoadError} onViewDetails={openCarDetail} onRequest={openCarRequest} userUid={currentUser?.uid} canViewIssueReports={canViewIssueReports} onReturn={openReturn} onCancelReservation={cancelReservation} />;
     }
     if ((activePage === "dashboard" || activePage === "managecar" || activePage === "historymanagecar") && !canManage) {
-      return <DataCar cars={cars} records={borrowRecords} serviceRecords={carServiceRecords} carLoadError={carLoadError} onViewDetails={openCarDetail} onRequest={openCarRequest} userUid={currentUser?.uid} onReturn={openReturn} onCancelReservation={cancelReservation} />;
+      return <DataCar cars={cars} records={borrowRecords} serviceRecords={carServiceRecords} carLoadError={carLoadError} onViewDetails={openCarDetail} onRequest={openCarRequest} userUid={currentUser?.uid} canViewIssueReports={canViewIssueReports} onReturn={openReturn} onCancelReservation={cancelReservation} />;
     }
     switch (activePage) {
       case "login":
@@ -445,6 +448,7 @@ function App() {
             onViewDetails={openCarDetail}
             onRequest={openCarRequest}
             userUid={currentUser?.uid}
+            canViewIssueReports={canViewIssueReports}
             onReturn={openReturn}
             onCancelReservation={cancelReservation}
           />
@@ -466,6 +470,7 @@ function App() {
             onViewDetails={openCarDetail}
             onRequest={openCarRequest}
             userUid={currentUser?.uid}
+            canViewIssueReports={canViewIssueReports}
             onReturn={openReturn}
             onCancelReservation={cancelReservation}
           />
@@ -489,6 +494,7 @@ function App() {
             onViewDetails={openCarDetail}
             onRequest={openCarRequest}
             userUid={currentUser?.uid}
+            canViewIssueReports={canViewIssueReports}
             onReturn={openReturn}
             onCancelReservation={cancelReservation}
           />
@@ -503,6 +509,7 @@ function App() {
             storageError={storageError}
             userUid={currentUser?.uid}
             isAdmin={currentUser?.role === "admin"}
+            canViewIssueReports={currentUser?.role === "admin" || currentUser?.role === "manager"}
           />
         );
       case "vehicle-return":
@@ -521,6 +528,7 @@ function App() {
             storageError={storageError}
             userUid={currentUser?.uid}
             isAdmin={currentUser?.role === "admin"}
+            canViewIssueReports={currentUser?.role === "admin" || currentUser?.role === "manager"}
           />
         );
       case "profile":

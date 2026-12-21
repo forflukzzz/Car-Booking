@@ -1,4 +1,5 @@
 import type { BorrowRecord, BorrowStatus } from "../Pages/History/history";
+import { normalizeIssueReport } from "./issueReports";
 import { supabase } from "./supabase";
 
 const throwDatabaseError = (error: { message: string; details?: string; hint?: string; code?: string }): never => {
@@ -91,9 +92,11 @@ export const readBorrowRecords = async (): Promise<BorrowRecord[]> => {
 
   const reportsByRecord = new Map<number, string[]>();
   for (const report of (issueReports ?? []) as Array<{ borrow_record_id: number; issue_description: string }>) {
+    const issueDescription = normalizeIssueReport(report.issue_description);
+    if (!issueDescription) continue;
     const recordId = Number(report.borrow_record_id);
     const reports = reportsByRecord.get(recordId) ?? [];
-    reports.push(report.issue_description);
+    reports.push(issueDescription);
     reportsByRecord.set(recordId, reports);
   }
 

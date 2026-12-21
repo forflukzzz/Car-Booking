@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import carlogo from "../../assets/img/carlogo.png";
 import CalendarDatePicker from "../../Components/CalendarDatePicker";
+import { normalizeIssueReport } from "../../Database/issueReports";
 import type { BorrowRecord } from "../History/history";
 import "./return.css";
 
@@ -91,7 +92,7 @@ export default function ReturnPage({
       mileage: latestMileage.toLocaleString("en-US"),
       returnDate: formatDate(returnDate),
       distance: `${(latestMileage - startingMileage).toLocaleString("en-US")} กม.`,
-      issueReport: issueReport.trim(),
+      issueReport: normalizeIssueReport(issueReport),
     });
   };
 
