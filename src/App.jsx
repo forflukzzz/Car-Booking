@@ -429,7 +429,7 @@ function App() {
 
   const renderPage = () => {
     const canManage = currentUser && ["admin", "manager"].includes(currentUser.role);
-    const canViewIssueReports = currentUser?.role === "admin" || currentUser?.role === "manager";
+    const canViewIssueReports = Boolean(currentUser);
     if (activePage === "settings" && currentUser?.role !== "admin") {
       return <DataCar cars={cars} records={borrowRecords} serviceRecords={carServiceRecords} carLoadError={carLoadError} onViewDetails={openCarDetail} onRequest={openCarRequest} userUid={currentUser?.uid} canViewIssueReports={canViewIssueReports} onReturn={openReturn} onCancelReservation={cancelReservation} />;
     }
@@ -509,7 +509,7 @@ function App() {
             storageError={storageError}
             userUid={currentUser?.uid}
             isAdmin={currentUser?.role === "admin"}
-            canViewIssueReports={currentUser?.role === "admin" || currentUser?.role === "manager"}
+            canViewIssueReports={canViewIssueReports}
           />
         );
       case "vehicle-return":
@@ -528,7 +528,7 @@ function App() {
             storageError={storageError}
             userUid={currentUser?.uid}
             isAdmin={currentUser?.role === "admin"}
-            canViewIssueReports={currentUser?.role === "admin" || currentUser?.role === "manager"}
+            canViewIssueReports={canViewIssueReports}
           />
         );
       case "profile":
