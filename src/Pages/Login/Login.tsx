@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { changeDirectoryPassword, requestPasswordReset, signInWithUid, type DirectoryUser } from "../../Database/userDirectory";
+import { changeDirectoryPassword, requestPasswordReset, signInWithUid, validateUid, type DirectoryRole, type DirectoryUser } from "../../Database/userDirectory";
+import { devMockLoginEnabled } from "../../Database/supabase";
 import logo from "../../assets/img/logo.png";
 import carImage from "../../assets/img/carlogo.png";
 import "./login.css";
@@ -29,6 +30,7 @@ function PasswordToggle({ visible, onToggle, label }: PasswordToggleProps) {
 export default function Login({ onSignedIn, onNeedsPasswordChange, initialPendingUser = null }: LoginProps) {
   const [uid, setUid] = useState("");
   const [password, setPassword] = useState("");
+  const [mockRole, setMockRole] = useState<DirectoryRole>("admin");
   const [showPassword, setShowPassword] = useState(false);
   const [pendingUser, setPendingUser] = useState<DirectoryUser | null>(initialPendingUser);
   const [newPassword, setNewPassword] = useState("");
@@ -53,7 +55,17 @@ export default function Login({ onSignedIn, onNeedsPasswordChange, initialPendin
     setError("");
     setBusy(true);
     try {
-      if (!uid.trim() || !password) throw new Error("กรุณากรอกข้อมูลให้ครบถ้วน");
+      if (!uid.trim()) throw new Error("กรุณากรอก UID");
+      if (devMockLoginEnabled) {
+        onSignedIn({
+          id: 0,
+          name: mockRole === "admin" ? "ผู้ดูแลระบบทดสอบ" : mockRole === "manager" ? "ผู้จัดการทดสอบ" : "ผู้ใช้ทดสอบ",
+          uid: validateUid(uid),
+          role: mockRole,
+        });
+        return;
+      }
+      if (!password) throw new Error("กรุณากรอกข้อมูลให้ครบถ้วน");
       if (password.length < 6) throw new Error("รหัสผ่านต้องมีความยาวอย่างน้อย 6 ตัวอักษร");
       const user = await signInWithUid(uid, password);
       if (user.mustChangePassword) {
@@ -117,16 +129,19 @@ export default function Login({ onSignedIn, onNeedsPasswordChange, initialPendin
         <label className="uid-login-field"><span className="sr-only">New password</span><div className="uid-password-control"><input name="new-password" type={showNewPassword ? "text" : "password"} autoComplete="new-password" value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="รหัสผ่านใหม่ :" required /><PasswordToggle visible={showNewPassword} onToggle={() => setShowNewPassword((value) => !value)} label="รหัสผ่านใหม่" /></div></label>
         <label className="uid-login-field"><span className="sr-only">Confirm new password</span><div className="uid-password-control"><input name="confirm-password" type={showConfirmPassword ? "text" : "password"} autoComplete="new-password" value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} placeholder="ยืนยันรหัสผ่านใหม่ :" required /><PasswordToggle visible={showConfirmPassword} onToggle={() => setShowConfirmPassword((value) => !value)} label="การยืนยันรหัสผ่าน" /></div></label>
         <button className="uid-login-submit" type="submit" disabled={busy}>{busy ? "กำลังบันทึก..." : "เปลี่ยนรหัสผ่านและเข้าใช้งาน"}</button>
-      </form> : forgotMode ? <form className="uid-login-form" onSubmit={submitForgotPassword}>
+      </form> : forgotMode && !devMockLoginEnabled ? <form className="uid-login-form" onSubmit={submitForgotPassword}>
         <p className="uid-login-password-notice">{resetRequested ? "ส่งคำขอแล้ว กรุณารอผู้ดูแลระบบอนุมัติและแจ้งรหัสชั่วคราว" : "กรอก UID เพื่อส่งคำขอเปลี่ยนรหัสผ่านให้ผู้ดูแลระบบ"}</p>
         {!resetRequested && <><label className="uid-login-field"><span className="sr-only">UID</span><input name="forgot-uid" autoComplete="username" value={forgotUid} onChange={(event) => setForgotUid(event.target.value)} placeholder="UID :" required /></label><button className="uid-login-submit" type="submit" disabled={busy}>{busy ? "กำลังส่งคำขอ..." : "ส่งคำขอเปลี่ยนรหัสผ่าน"}</button></>}
         <button className="uid-login-secondary" type="button" onClick={() => { setForgotMode(false); setResetRequested(false); setError(""); }}>กลับไปหน้าเข้าสู่ระบบ</button>
       </form> : <form className="uid-login-form" onSubmit={submit}>
         <label className="uid-login-field"><span className="sr-only">UID</span><input id="login-uid" name="uid" autoComplete="username" value={uid} onChange={(event) => setUid(event.target.value)} placeholder="UID :" required /></label>
-        <label className="uid-login-field"><span className="sr-only">Password</span><div className="uid-password-control"><input id="login-password" name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Password :" required /><PasswordToggle visible={showPassword} onToggle={() => setShowPassword((value) => !value)} label="รหัสผ่าน" /></div></label>
+        {devMockLoginEnabled && <label className="uid-login-field"><span>บทบาทสำหรับทดสอบ</span><select value={mockRole} onChange={(event) => { const role = event.target.value; if (role === "user" || role === "manager" || role === "admin") setMockRole(role); }}><option value="user">ผู้ใช้</option><option value="manager">ผู้จัดการ</option><option value="admin">Admin</option></select></label>}
+        {devMockLoginEnabled
+          ? <p className="uid-login-password-notice">โหมดทดสอบ: เลือก role เพื่อทดสอบสิทธิ์ เข้าระบบด้วย UID โดยไม่ใช้รหัสผ่านหรือ Supabase Auth</p>
+          : <label className="uid-login-field"><span className="sr-only">Password</span><div className="uid-password-control"><input id="login-password" name="password" type={showPassword ? "text" : "password"} autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Password :" required /><PasswordToggle visible={showPassword} onToggle={() => setShowPassword((value) => !value)} label="รหัสผ่าน" /></div></label>}
         {error && <p className="uid-login-error" role="alert">{error}</p>}
         <button className="uid-login-submit" type="submit" disabled={busy}>{busy ? "Loading..." : "เข้าสู่ระบบ"}</button>
-        <button className="uid-login-secondary" type="button" onClick={() => { setForgotMode(true); setError(""); }}>ลืมรหัสผ่าน?</button>
+        {!devMockLoginEnabled && <button className="uid-login-secondary" type="button" onClick={() => { setForgotMode(true); setError(""); }}>ลืมรหัสผ่าน?</button>}
       </form>}
     </section>
     {error && <div className="uid-login-error-modal" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setError(""); }}>

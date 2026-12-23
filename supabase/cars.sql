@@ -80,7 +80,6 @@ alter table public.car_service_records enable row level security;
 drop policy if exists "Public can read car service records" on public.car_service_records;
 drop policy if exists "Public can manage car service records" on public.car_service_records;
 create policy "Public can read car service records" on public.car_service_records for select to anon, authenticated using (true);
-create policy "Public can manage car service records" on public.car_service_records for all to anon, authenticated using (true) with check (true);
 
 alter table public.car_service_records drop constraint if exists car_service_records_record_type_check;
 alter table public.car_service_records add constraint car_service_records_record_type_check
@@ -94,10 +93,8 @@ drop policy if exists "Public can manage cars" on public.cars;
 create policy "Public can read cars"
 on public.cars for select to anon, authenticated using (true);
 
-create policy "Public can manage cars"
-on public.cars for all to anon, authenticated using (true) with check (true);
-
 grant select on public.cars to anon, authenticated;
+grant select on public.car_service_records to anon, authenticated;
 
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('car-images', 'car-images', true, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
@@ -112,10 +109,6 @@ drop policy if exists "Public can upload car images" on storage.objects;
 create policy "Public can view car images"
 on storage.objects for select to anon, authenticated
 using (bucket_id = 'car-images');
-
-create policy "Public can upload car images"
-on storage.objects for insert to anon, authenticated
-with check (bucket_id = 'car-images');
 
 insert into public.cars (plate, model, mileage, last_used, status)
 values

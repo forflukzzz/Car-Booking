@@ -9,6 +9,8 @@ const throwDatabaseError = (error: { message: string; details?: string; hint?: s
   throw new Error(diagnostic || "Supabase rejected the borrow record.");
 };
 
+let activationRpcWarningShown = false;
+
 const mapBorrowRecord = (row: Record<string, unknown>): BorrowRecord => ({
   id: Number(row.id),
   date: String(row.date),
@@ -17,6 +19,7 @@ const mapBorrowRecord = (row: Record<string, unknown>): BorrowRecord => ({
   reservedAt: row.reserved_at == null ? (row.created_at == null ? undefined : String(row.created_at)) : String(row.reserved_at),
   borrowedAt: row.borrowed_at == null ? undefined : String(row.borrowed_at),
   returnedAt: row.returned_at == null ? undefined : String(row.returned_at),
+  returnedBy: row.returned_by == null ? undefined : String(row.returned_by),
   plate: String(row.plate),
   model: String(row.model),
   carId: row.vehicle_id == null
@@ -53,34 +56,25 @@ const toBorrowRecordRow = (record: Omit<BorrowRecord, "id">) => ({
 });
 
 export const readBorrowRecords = async (): Promise<BorrowRecord[]> => {
+  const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  if (session) {
+    const { error: activationError } = await supabase.rpc("activate_due_borrow_reservations");
+    if (activationError) {
+      if (activationError.code !== "PGRST202") throwDatabaseError(activationError);
+      if (!activationRpcWarningShown) {
+        console.error("Automatic reservation activation is unavailable. Apply supabase/security_hardening.sql to the Supabase project.");
+        activationRpcWarningShown = true;
+      }
+    }
+  }
+
   const { data, error } = await supabase
     .from("borrow_records")
     .select("*")
     .order("id", { ascending: false });
   if (error) throw error;
   const rows = (data ?? []) as Record<string, unknown>[];
-  const now = new Date();
-  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-  const currentTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-  const dueReservations = rows.filter((row) => {
-    if (row.status !== "reserved") return false;
-    const date = String(row.date).slice(0, 10);
-    const startTime = row.start_time == null ? "00:00" : String(row.start_time).slice(0, 5);
-    return date < today || (date === today && startTime <= currentTime);
-  });
-  if (dueReservations.length) {
-    await Promise.all(dueReservations.map(async (row) => {
-      const id = Number(row.id);
-      const { error: recordError } = await supabase.from("borrow_records").update({ status: "in-use" }).eq("id", id);
-      if (recordError) throwDatabaseError(recordError);
-      const vehicleId = row.vehicle_id ?? row.car_id;
-      if (vehicleId != null) {
-        const { error: carError } = await supabase.from("cars").update({ status: "busy" }).eq("id", Number(vehicleId));
-        if (carError) throwDatabaseError(carError);
-      }
-      row.status = "in-use";
-    }));
-  }
   const records = rows.map((row) => mapBorrowRecord(row));
   if (!records.length) return records;
 
@@ -121,12 +115,6 @@ export const createBorrowRecord = async (
 
   if (error) throwDatabaseError(error);
 
-  const { error: carError } = await supabase
-    .from("cars")
-    .update({ status: "busy" })
-    .eq("plate", record.plate);
-  if (carError) throwDatabaseError(carError);
-
   return mapBorrowRecord(data as Record<string, unknown>);
 };
 
@@ -160,14 +148,6 @@ export const updateBorrowRecord = async (
     .select("*")
     .single();
   if (error) throwDatabaseError(error);
-
-  if (changes.status === "returned" || changes.status === "cancelled") {
-    const { error: carError } = await supabase
-      .from("cars")
-      .update({ status: "available", request_disabled: false })
-      .eq("plate", String((data as Record<string, unknown>).plate));
-    if (carError) throwDatabaseError(carError);
-  }
 
   return mapBorrowRecord(data as Record<string, unknown>);
 };

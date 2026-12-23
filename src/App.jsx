@@ -13,11 +13,11 @@ import ManageCar from "./Pages/Admin/managecar";
 import HistoryManageCar from "./Pages/Admin/Historymanagecar";
 import Login from "./Pages/Login/Login";
 import { readBorrowRecords, updateBorrowRecord } from "./Database/borrowStorage";
-import { createCar, deleteCar as deleteCarFromDatabase, readCars, updateCar as updateCarInDatabase, updateCarStatus, updateCarUsage } from "./Database/carStorage";
+import { createCar, deleteCar as deleteCarFromDatabase, readCars, updateCar as updateCarInDatabase } from "./Database/carStorage";
 import { createCarServiceRecord, readCarServiceRecords } from "./Database/carServiceStorage";
 import { normalizeIssueReport } from "./Database/issueReports";
-import { approvePasswordReset, clearStoredDirectoryUser, createDirectoryUser, deleteDirectoryUser, readDirectoryUsers, readPasswordResetRequests, readSignedInDirectoryUser, saveSignedInUser, updateDirectoryUser } from "./Database/userDirectory";
-import { supabase } from "./Database/supabase";
+import { approvePasswordReset, clearStoredDirectoryUser, createDirectoryUser, deleteDirectoryUser, getStoredDirectoryUser, readDirectoryUsers, readPasswordResetRequests, readSignedInDirectoryUser, saveSignedInUser, updateDirectoryUser } from "./Database/userDirectory";
+import { devMockLoginEnabled, supabase } from "./Database/supabase";
 import { requestBrowserNotificationPermission, showBrowserNotification } from "./Database/browserNotifications";
 import { notifyPushActivity, registerPushSubscription, removePushSubscriptions } from "./Database/pushNotifications";
 
@@ -36,6 +36,13 @@ const pagePaths = {
 };
 
 const legacyPagePaths = { "/": "vehicles" };
+const getStoredMockUser = () => {
+  if (!devMockLoginEnabled) return null;
+  const user = getStoredDirectoryUser();
+  return user?.id === 0 && typeof user.uid === "string" && ["user", "manager", "admin"].includes(user.role)
+    ? user
+    : null;
+};
 const getBorrowStatusForCar = (records, carId) => {
   const carRecords = records.filter((record) => record.carId === carId);
   const hasCurrentUse = carRecords.some((record) => record.status === "in-use");
@@ -56,16 +63,11 @@ const getPageFromPath = (pathname) => {
     ?? null;
 };
 
-const formatBookingDate = (date) => {
-  const [year, month, day] = date.split("-");
-  return `${day}/${month}/${String(Number(year) + 543).slice(-2)}`;
-};
-
 function App() {
-  const [authReady, setAuthReady] = useState(false);
+  const [authReady, setAuthReady] = useState(devMockLoginEnabled);
   const [session, setSession] = useState(null);
-  // The signed-in profile is restored from the Supabase Auth session on refresh.
-  const [currentUser, setCurrentUser] = useState(null);
+  // Restore only the local test profile in mock mode; real profiles are loaded from Auth.
+  const [currentUser, setCurrentUser] = useState(getStoredMockUser);
   const [pendingPasswordUser, setPendingPasswordUser] = useState(null);
   const [profileResolvedId, setProfileResolvedId] = useState(null);
   const [borrowRecords, setBorrowRecords] = useState([]);
@@ -79,11 +81,13 @@ function App() {
     () => getPageFromPath(window.location.pathname) ?? "vehicles",
   );
   const [selectedCar, setSelectedCar] = useState(null);
+  const [requestBeforeReservation, setRequestBeforeReservation] = useState(false);
   const [selectedBorrowRecord, setSelectedBorrowRecord] = useState(null);
   const [notificationEnabled, setNotificationEnabled] = useState(() => window.localStorage.getItem("car-booking-notifications") !== "off");
   const [notificationToast, setNotificationToast] = useState(null);
 
   useEffect(() => {
+    if (devMockLoginEnabled) return undefined;
     supabase.auth.getSession().then(({ data }) => {
       setSession(data.session);
       if (!data.session) setCurrentUser(null);
@@ -99,7 +103,7 @@ function App() {
   }, []);
 
   useEffect(() => {
-    if (!session?.user?.id) return;
+    if (devMockLoginEnabled || !session?.user?.id) return;
     let active = true;
     readSignedInDirectoryUser(session.user.id)
       .then(async (profile) => {
@@ -121,13 +125,39 @@ function App() {
   }, [session?.user?.id]);
 
   useEffect(() => {
+    let active = true;
+    let latestRequest = 0;
     const refreshBorrowRecords = () => {
-      readBorrowRecords().then(setBorrowRecords).catch((error) => setStorageError(error instanceof Error ? error.message : "โหลดประวัติการใช้รถไม่สำเร็จ"));
+      const requestId = ++latestRequest;
+      readBorrowRecords()
+        .then((records) => {
+          if (!active || requestId !== latestRequest) return;
+          setBorrowRecords(records);
+          setStorageError(null);
+        })
+        .catch((error) => {
+          if (active && requestId === latestRequest) {
+            setStorageError(error instanceof Error ? error.message : "โหลดประวัติการใช้รถไม่สำเร็จ");
+          }
+        });
     };
     refreshBorrowRecords();
+    const channel = supabase
+      .channel("car-booking-borrow-record-sync")
+      .on("postgres_changes", { event: "*", schema: "public", table: "borrow_records" }, refreshBorrowRecords)
+      .on("postgres_changes", { event: "*", schema: "public", table: "vehicle_issue_reports" }, refreshBorrowRecords)
+      .subscribe((status, error) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.error("Borrow record realtime subscription failed", error);
+        }
+      });
     const interval = window.setInterval(refreshBorrowRecords, 60_000);
-    return () => window.clearInterval(interval);
-  }, []);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      void supabase.removeChannel(channel);
+    };
+  }, [session?.user?.id]);
 
   useEffect(() => {
     if (!borrowRecords.length || !cars.length) return;
@@ -139,12 +169,12 @@ function App() {
     setCars((currentCars) => currentCars.map((car) => {
       const recordStatus = activeByCar.get(car.id);
       if (!recordStatus) return car;
-      return { ...car, status: recordStatus === "reserved" ? "reserved" : "busy", requestDisabled: true };
+      return { ...car, status: recordStatus === "reserved" ? "reserved" : "busy", requestDisabled: recordStatus === "in-use" };
     }));
   }, [borrowRecords, cars.length]);
 
   useEffect(() => {
-    if (!currentUser || !notificationEnabled) return;
+    if (devMockLoginEnabled || !currentUser || !notificationEnabled) return;
     if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
     registerPushSubscription(currentUser.uid).catch((error) => console.warn("Push subscription failed", error));
     readDirectoryUsers().then(setUsers).catch(() => setUsers([]));
@@ -152,7 +182,7 @@ function App() {
   }, [currentUser?.id, currentUser?.role, notificationEnabled]);
 
   useEffect(() => {
-    if (!currentUser || !notificationEnabled) return undefined;
+    if (devMockLoginEnabled || !currentUser || !notificationEnabled) return undefined;
     const shouldSubscribeToLegacyActivityNotifications = true;
     if (!shouldSubscribeToLegacyActivityNotifications) return undefined;
     const channel = supabase
@@ -177,19 +207,68 @@ function App() {
   }, [currentUser?.id, currentUser?.role, currentUser?.uid, notificationEnabled]);
 
   useEffect(() => {
-    readCars()
-      .then((savedCars) => { setCars(savedCars); setCarLoadError(""); })
-      .catch((error) => {
-        const detail = error && typeof error === "object" && "message" in error
-          ? String(error.message)
-          : String(error || "ไม่ทราบสาเหตุ");
-        setCarLoadError(`โหลดข้อมูลรถไม่สำเร็จ: ${detail}`);
+    let active = true;
+    let latestRequest = 0;
+    const refreshCars = () => {
+      const requestId = ++latestRequest;
+      readCars()
+        .then((savedCars) => {
+          if (!active || requestId !== latestRequest) return;
+          setCars(savedCars);
+          setCarLoadError("");
+        })
+        .catch((error) => {
+          if (!active || requestId !== latestRequest) return;
+          const detail = error && typeof error === "object" && "message" in error
+            ? String(error.message)
+            : String(error || "ไม่ทราบสาเหตุ");
+          setCarLoadError(`โหลดข้อมูลรถไม่สำเร็จ: ${detail}`);
+        });
+    };
+    refreshCars();
+    const channel = supabase
+      .channel("car-booking-cars-sync")
+      .on("postgres_changes", { event: "*", schema: "public", table: "cars" }, refreshCars)
+      .subscribe((status, error) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.error("Car realtime subscription failed", error);
+        }
       });
-  }, []);
+    const interval = window.setInterval(refreshCars, 60_000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      void supabase.removeChannel(channel);
+    };
+  }, [session?.user?.id]);
 
   useEffect(() => {
-    readCarServiceRecords().then(setCarServiceRecords).catch(() => setCarServiceRecords([]));
-  }, []);
+    let active = true;
+    let latestRequest = 0;
+    const refreshCarServiceRecords = () => {
+      const requestId = ++latestRequest;
+      readCarServiceRecords()
+        .then((records) => {
+          if (active && requestId === latestRequest) setCarServiceRecords(records);
+        })
+        .catch((error) => console.error("Loading car service records failed", error));
+    };
+    refreshCarServiceRecords();
+    const channel = supabase
+      .channel("car-booking-service-records-sync")
+      .on("postgres_changes", { event: "*", schema: "public", table: "car_service_records" }, refreshCarServiceRecords)
+      .subscribe((status, error) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.error("Car service realtime subscription failed", error);
+        }
+      });
+    const interval = window.setInterval(refreshCarServiceRecords, 60_000);
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      void supabase.removeChannel(channel);
+    };
+  }, [session?.user?.id]);
 
   useEffect(() => {
     const syncPageWithUrl = () => {
@@ -248,8 +327,9 @@ function App() {
     navigateToPage("vehicle-detail");
   };
 
-  const openCarRequest = (car) => {
+  const openCarRequest = (car, beforeReservation = false) => {
     setSelectedCar(car);
+    setRequestBeforeReservation(beforeReservation);
     navigateToPage("vehicle-request");
   };
 
@@ -270,8 +350,8 @@ function App() {
 
       const now = new Date();
       const returnTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-      const updated = await updateBorrowRecord(details.id, { date: formatBookingDate(details.startDate), requester: details.requester, purpose: details.purpose, endMileage: details.mileage, returnDate: `${details.returnDate} ${returnTime}`, distance: details.distance, status: "returned" });
-      void notifyPushActivity({ type: "return", requester: details.requester, requesterUid: details.requester.match(/\(UID:\s*([^)]+)\)/i)?.[1], model: returnedRecord.model, plate: returnedRecord.plate, date: details.returnDate, returnTime }).catch((error) => console.warn("Return notification failed", error));
+      const updated = await updateBorrowRecord(details.id, { endMileage: details.mileage, returnDate: `${details.returnDate} ${returnTime}`, distance: details.distance, status: "returned" });
+      void notifyPushActivity({ type: "return", borrowRecordId: details.id }).catch((error) => console.warn("Return notification failed", error));
       if (issueReport) {
         const { error: issueError } = await supabase.from("vehicle_issue_reports").insert({
           borrow_record_id: details.id,
@@ -282,12 +362,20 @@ function App() {
           issue_description: issueReport,
         });
         if (issueError) throw issueError;
-        void notifyPushActivity({ type: "issue", requester: details.requester, requesterUid: details.requester.match(/\(UID:\s*([^\)]+)\)/i)?.[1], model: returnedRecord.model, plate: returnedRecord.plate, issueReport }).catch((error) => { console.error(error); setNotificationToast({ title: "ส่งแจ้งเตือน Manager ไม่สำเร็จ", body: error instanceof Error ? error.message : "กรุณาตรวจสอบการตั้งค่า Push Notification" }); window.setTimeout(() => setNotificationToast(null), 6000); });
+        void notifyPushActivity({ type: "issue", borrowRecordId: details.id }).catch((error) => { console.error(error); setNotificationToast({ title: "ส่งแจ้งเตือน Manager ไม่สำเร็จ", body: error instanceof Error ? error.message : "กรุณาตรวจสอบการตั้งค่า Push Notification" }); window.setTimeout(() => setNotificationToast(null), 6000); });
       }
-      const savedCar = await updateCarUsage(returnedCar.id, details.mileage, details.returnDate);
-      setBorrowRecords((records) => records.map((record) => record.id === updated.id ? { ...updated, issueReport: issueReport || undefined } : record));
-      setCars((currentCars) => currentCars.map((car) => car.id === savedCar.id ? savedCar : car));
-      setSelectedCar((currentCar) => currentCar?.id === savedCar.id ? savedCar : currentCar);
+      const updatedRecords = borrowRecords.map((record) => record.id === updated.id ? { ...updated, issueReport: issueReport || undefined } : record);
+      const nextCarState = getBorrowStatusForCar(updatedRecords, returnedCar.id);
+      const carWithRequestState = {
+        ...returnedCar,
+        mileage: details.mileage,
+        lastUsed: details.returnDate,
+        status: nextCarState.status,
+        requestDisabled: nextCarState.requestDisabled,
+      };
+      setBorrowRecords(updatedRecords);
+      setCars((currentCars) => currentCars.map((car) => car.id === carWithRequestState.id ? carWithRequestState : car));
+      setSelectedCar((currentCar) => currentCar?.id === carWithRequestState.id ? carWithRequestState : currentCar);
       setStorageError(null);
       navigateToPage("status");
       return true;
@@ -310,7 +398,11 @@ function App() {
       const updated = await updateBorrowRecord(id, { status: "cancelled" });
       const updatedRecords = borrowRecords.map((record) => record.id === id ? updated : record);
       const nextCarState = getBorrowStatusForCar(updatedRecords, reservedCar.id);
-      const savedCar = await updateCarStatus(reservedCar.id, nextCarState.status);
+      const savedCar = {
+        ...reservedCar,
+        status: nextCarState.status,
+        requestDisabled: nextCarState.requestDisabled,
+      };
       setBorrowRecords(updatedRecords);
       setCars((currentCars) => currentCars.map((car) => car.id === savedCar.id ? { ...savedCar, requestDisabled: nextCarState.requestDisabled } : car));
       setSelectedCar((currentCar) => currentCar?.id === savedCar.id ? savedCar : currentCar);
@@ -403,7 +495,7 @@ function App() {
   };
 
   const handleLogout = async () => {
-    if (currentUser?.uid) await removePushSubscriptions(currentUser.uid);
+    if (!devMockLoginEnabled && currentUser?.uid) await removePushSubscriptions(currentUser.uid);
     clearStoredDirectoryUser();
     setCurrentUser(null);
     setPendingPasswordUser(null);
@@ -428,13 +520,14 @@ function App() {
   };
 
   const renderPage = () => {
-    const canManage = currentUser && ["admin", "manager"].includes(currentUser.role);
+    const isAdmin = currentUser?.role === "admin";
+    const canManage = Boolean(isAdmin || currentUser?.role === "manager");
     const canViewIssueReports = Boolean(currentUser);
-    if (activePage === "settings" && currentUser?.role !== "admin") {
-      return <DataCar cars={cars} records={borrowRecords} serviceRecords={carServiceRecords} carLoadError={carLoadError} onViewDetails={openCarDetail} onRequest={openCarRequest} userUid={currentUser?.uid} canViewIssueReports={canViewIssueReports} onReturn={openReturn} onCancelReservation={cancelReservation} />;
+    if (activePage === "settings" && !isAdmin) {
+      return <DataCar cars={cars} records={borrowRecords} serviceRecords={carServiceRecords} carLoadError={carLoadError} onViewDetails={openCarDetail} onRequest={openCarRequest} userUid={currentUser?.uid} isAdmin={isAdmin} canViewIssueReports={canViewIssueReports} onReturn={openReturn} onCancelReservation={cancelReservation} />;
     }
     if ((activePage === "dashboard" || activePage === "managecar" || activePage === "historymanagecar") && !canManage) {
-      return <DataCar cars={cars} records={borrowRecords} serviceRecords={carServiceRecords} carLoadError={carLoadError} onViewDetails={openCarDetail} onRequest={openCarRequest} userUid={currentUser?.uid} canViewIssueReports={canViewIssueReports} onReturn={openReturn} onCancelReservation={cancelReservation} />;
+      return <DataCar cars={cars} records={borrowRecords} serviceRecords={carServiceRecords} carLoadError={carLoadError} onViewDetails={openCarDetail} onRequest={openCarRequest} userUid={currentUser?.uid} isAdmin={isAdmin} canViewIssueReports={canViewIssueReports} onReturn={openReturn} onCancelReservation={cancelReservation} />;
     }
     switch (activePage) {
       case "login":
@@ -448,6 +541,7 @@ function App() {
             onViewDetails={openCarDetail}
             onRequest={openCarRequest}
             userUid={currentUser?.uid}
+            isAdmin={isAdmin}
             canViewIssueReports={canViewIssueReports}
             onReturn={openReturn}
             onCancelReservation={cancelReservation}
@@ -470,6 +564,7 @@ function App() {
             onViewDetails={openCarDetail}
             onRequest={openCarRequest}
             userUid={currentUser?.uid}
+            isAdmin={isAdmin}
             canViewIssueReports={canViewIssueReports}
             onReturn={openReturn}
             onCancelReservation={cancelReservation}
@@ -482,6 +577,7 @@ function App() {
             requesterName={currentUser?.name}
             requesterUid={currentUser?.uid}
             records={borrowRecords}
+            borrowBeforeReservation={requestBeforeReservation}
             onCancel={() => navigateToPage("vehicles")}
             onSaved={saveCarRequest}
           />
@@ -494,6 +590,7 @@ function App() {
             onViewDetails={openCarDetail}
             onRequest={openCarRequest}
             userUid={currentUser?.uid}
+            isAdmin={isAdmin}
             canViewIssueReports={canViewIssueReports}
             onReturn={openReturn}
             onCancelReservation={cancelReservation}
@@ -508,7 +605,8 @@ function App() {
             records={borrowRecords}
             storageError={storageError}
             userUid={currentUser?.uid}
-            isAdmin={currentUser?.role === "admin"}
+            userName={currentUser?.name}
+            isAdmin={isAdmin}
             canViewIssueReports={canViewIssueReports}
           />
         );
@@ -527,7 +625,8 @@ function App() {
             records={borrowRecords}
             storageError={storageError}
             userUid={currentUser?.uid}
-            isAdmin={currentUser?.role === "admin"}
+            userName={currentUser?.name}
+            isAdmin={isAdmin}
             canViewIssueReports={canViewIssueReports}
           />
         );
@@ -558,6 +657,12 @@ function App() {
   }
   const displayUser = currentUser;
   const toggleNotifications = async () => {
+    if (devMockLoginEnabled) {
+      const nextEnabled = !notificationEnabled;
+      setNotificationEnabled(nextEnabled);
+      window.localStorage.setItem("car-booking-notifications", nextEnabled ? "on" : "off");
+      return;
+    }
     if (notificationEnabled && typeof Notification !== "undefined" && Notification.permission !== "granted") {
       const granted = await requestBrowserNotificationPermission();
       if (granted) {

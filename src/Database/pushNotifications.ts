@@ -23,19 +23,14 @@ export const registerPushSubscription = async (userUid: string) => {
 };
 
 export const removePushSubscriptions = async (userUid: string) => {
-  if (userUid) await supabase.from("push_subscriptions").update({ enabled: false }).eq("user_uid", userUid);
+  if (!userUid) return;
+  const { error } = await supabase.from("push_subscriptions").update({ enabled: false }).eq("user_uid", userUid);
+  if (error) throw error;
 };
 
 export type PushActivity = {
   type: "issue" | "borrow" | "return";
-  requester: string;
-  requesterUid?: string;
-  model: string;
-  plate: string;
-  issueReport?: string;
-  date?: string;
-  startTime?: string;
-  returnTime?: string;
+  borrowRecordId: number;
 };
 
 const invokeNotifyActivity = async (activity: PushActivity) => {

@@ -57,7 +57,10 @@ export default function ReturnPage({
   const requesterUidTag = getRequesterUidTag(record.requester);
   const [requester, setRequester] = useState(getRequesterName(record.requester));
   const startDate = toDateInputValue(record.date);
-  const [returnDate, setReturnDate] = useState(toDateInputValue(record.returnDate));
+  const [returnDate, setReturnDate] = useState(() => {
+    const today = new Date();
+    return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+  });
   const [purpose, setPurpose] = useState(record.purpose);
   const [mileage, setMileage] = useState("");
   const [issueReport, setIssueReport] = useState("");
@@ -68,10 +71,6 @@ export default function ReturnPage({
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (!returnDate) {
-      setErrorMessage("กรุณาเลือกวันที่คืนรถ");
-      return;
-    }
     if (startDate && returnDate < startDate) {
       setErrorMessage("วันที่คืนต้องไม่ก่อนวันที่ยืม");
       return;
@@ -159,7 +158,15 @@ export default function ReturnPage({
                   aria-readonly="true"
                 />
               </label>
-              <CalendarDatePicker id="return-date" name="returnDate" label="วันที่คืน" fieldClassName="return-field return-field--required-date" value={returnDate} min={startDate || undefined} onChange={(date) => { setReturnDate(date); setErrorMessage(""); }} />
+              <CalendarDatePicker
+                id="return-date"
+                name="returnDate"
+                label="วันที่คืน"
+                fieldClassName="return-field return-field--required-date return-field--fixed-date"
+                value={returnDate}
+                min={startDate || undefined}
+                onChange={(date) => { setReturnDate(date); setErrorMessage(""); }}
+              />
             </div>
 
             <label className="return-field return-field--readonly">

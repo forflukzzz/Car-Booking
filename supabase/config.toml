@@ -1,7 +1,7 @@
 project_id = "iapbqixzambfswnwkfqg"
 
-# Let the function handle bearer-token validation so browser OPTIONS
-# preflight requests can reach the CORS handler.
+# Functions with manual bearer-token checks keep gateway verification disabled
+# so browser OPTIONS preflight requests can reach their CORS handlers.
 [functions.create-user]
 verify_jwt = false
 

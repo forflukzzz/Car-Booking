@@ -61,6 +61,16 @@ const selectFields = "id, plate, model, mileage, last_used, status, image, prb_e
 const LEGACY_STORAGE_KEY = "car-booking.cars";
 
 const migrateLegacyCars = async (): Promise<void> => {
+  const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  if (!session) return;
+  const { data: profile, error: profileError } = await supabase.from("user_directory")
+    .select("role")
+    .eq("auth_user_id", session.user.id)
+    .maybeSingle();
+  if (profileError) throw profileError;
+  if (!profile || !["manager", "admin"].includes(profile.role)) return;
+
   let saved: string | null;
   try { saved = window.localStorage.getItem(LEGACY_STORAGE_KEY); }
   catch { return; }

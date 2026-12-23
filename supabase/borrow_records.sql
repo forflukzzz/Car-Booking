@@ -6,6 +6,7 @@ create table if not exists public.borrow_records (
   reserved_at timestamptz,
   borrowed_at timestamptz,
   returned_at timestamptz,
+  returned_by text,
   plate text not null,
   model text not null,
   car_id bigint references public.cars(id) on delete set null,
@@ -31,6 +32,7 @@ drop policy if exists "Public can update borrow records" on public.borrow_record
 drop policy if exists "Public can delete borrow records" on public.borrow_records;
 drop policy if exists "Public can submit borrow requests" on public.borrow_records;
 drop policy if exists "Public can update borrow requests" on public.borrow_records;
+drop policy if exists "Authenticated users can read borrow records" on public.borrow_records;
 
 alter table public.borrow_records
   add column if not exists date text not null default '',
@@ -39,6 +41,7 @@ alter table public.borrow_records
   add column if not exists reserved_at timestamptz,
   add column if not exists borrowed_at timestamptz,
   add column if not exists returned_at timestamptz,
+  add column if not exists returned_by text,
   add column if not exists plate text not null default '',
   add column if not exists model text not null default '',
   add column if not exists car_id bigint references public.cars(id) on delete set null,
@@ -76,8 +79,8 @@ update public.borrow_records set start_mileage = mileage where start_mileage is 
 
 alter table public.borrow_records enable row level security;
 
-grant usage, select on sequence public.borrow_records_id_seq to anon, authenticated;
-grant select, insert, update on public.borrow_records to anon, authenticated;
+grant usage, select on sequence public.borrow_records_id_seq to authenticated;
+grant select, insert, update on public.borrow_records to authenticated;
 
 drop policy if exists "Public can read borrow records" on public.borrow_records;
 drop policy if exists "Public can manage borrow records" on public.borrow_records;
@@ -86,27 +89,9 @@ drop policy if exists "Public can update borrow records" on public.borrow_record
 drop policy if exists "Public can delete borrow records" on public.borrow_records;
 drop policy if exists "Public can submit borrow requests" on public.borrow_records;
 drop policy if exists "Public can update borrow requests" on public.borrow_records;
+drop policy if exists "Authenticated users can read borrow records" on public.borrow_records;
 
-create policy "Public can read borrow records"
-on public.borrow_records for select to anon, authenticated using (true);
-
--- Anonymous clients may submit new reservation requests only. They cannot
--- insert arbitrary statuses or blank booking details, and receive no UPDATE/DELETE access.
-create policy "Public can submit borrow requests"
-on public.borrow_records for insert to anon, authenticated
-with check (
-  status in ('reserved', 'in-use')
-  and length(btrim(requester)) between 1 and 200
-  and length(btrim(date)) > 0
-  and length(btrim(return_date)) > 0
-  and length(btrim(plate)) > 0
-  and length(btrim(model)) > 0
-  and length(btrim(purpose)) between 1 and 2000
-);
-
-create policy "Public can update borrow requests"
-on public.borrow_records for update to anon, authenticated
-using (true)
-with check (true);
+create policy "Authenticated users can read borrow records"
+on public.borrow_records for select to authenticated using (true);
 
 notify pgrst, 'reload schema';

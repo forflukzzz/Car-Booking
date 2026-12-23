@@ -201,6 +201,15 @@
   box-shadow: none !important;
 }
 
+.return-field--fixed-date input,
+.return-field--fixed-date input:focus,
+.return-field--fixed-date input:focus-visible {
+  border-color: #3385e8 !important;
+  background: #edf6ff !important;
+  color: #174a83 !important;
+  box-shadow: 0 0 0 3px rgb(51 133 232 / 14%) !important;
+}
+
 .return-field input:focus,
 .return-field textarea:focus {
   box-shadow: 0 0 0 3px rgba(8, 103, 249, 0.18);

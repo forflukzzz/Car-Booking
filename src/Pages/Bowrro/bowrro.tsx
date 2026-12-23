@@ -19,6 +19,7 @@ type CarRequestProps = {
   requesterName?: string;
   requesterUid?: string;
   records?: BorrowRecord[];
+  borrowBeforeReservation?: boolean;
   onCancel: () => void;
   onSaved: (carId: number) => Promise<void>;
 };
@@ -185,7 +186,7 @@ const RequestTimeField = ({ value, onChange }: RequestTimeFieldProps) => {
   );
 };
 
-export default function Bowrro({ car, requesterName, requesterUid, records = [], onCancel, onSaved }: CarRequestProps) {
+export default function Bowrro({ car, requesterName, requesterUid, records = [], borrowBeforeReservation = false, onCancel, onSaved }: CarRequestProps) {
   const [requester, setRequester] = useState(requesterName || "");
   const [startDateTime, setStartDateTime] = useState(getCurrentDateTime);
   const { date: startDate, time: startTime } = startDateTime;
@@ -199,6 +200,18 @@ export default function Bowrro({ car, requesterName, requesterUid, records = [],
     .filter((record) => new Date(`${record.date}T${record.startTime}:00`).getTime() > Date.now())
     .sort((first, second) => `${first.date}T${first.startTime}`.localeCompare(`${second.date}T${second.startTime}`))[0];
   const automaticEndTime = nextReservation?.startTime ? subtractMinutes(nextReservation.startTime, 15) : "";
+  const reservationStart = nextReservation ? new Date(`${nextReservation.date}T${nextReservation.startTime}:00`) : null;
+  const reservationCutoff = reservationStart && !Number.isNaN(reservationStart.getTime())
+    ? new Date(reservationStart.getTime() - 15 * 60 * 1000)
+    : null;
+  const cutoffDate = reservationCutoff
+    ? `${reservationCutoff.getFullYear()}-${String(reservationCutoff.getMonth() + 1).padStart(2, "0")}-${String(reservationCutoff.getDate()).padStart(2, "0")}`
+    : "";
+  const cutoffTime = reservationCutoff
+    ? `${String(reservationCutoff.getHours()).padStart(2, "0")}:${String(reservationCutoff.getMinutes()).padStart(2, "0")}`
+    : "";
+  const canBorrowBeforeReservation = Boolean(reservationCutoff && reservationCutoff.getTime() > Date.now());
+  const lockedStartDateTime = startDateTime;
 
   const statusText = {
     busy: "กำลังใช้งาน",
@@ -210,11 +223,15 @@ export default function Bowrro({ car, requesterName, requesterUid, records = [],
     event.preventDefault();
     const cleanRequester = requester.trim();
     const cleanPurpose = purpose.trim();
-    if (!cleanRequester || !cleanPurpose || isSubmitting || !startDate || !isValidTimeInput(startTime)) {
+    if (!cleanRequester || !cleanPurpose || isSubmitting || (!borrowBeforeReservation && (!startDate || !isValidTimeInput(startTime)))) {
       setSubmitMessage("กรุณากรอกวันที่และเวลาให้ครบ เช่น 13:30");
       return;
     }
-    if (nextReservation) {
+    if (borrowBeforeReservation && (!nextReservation || !canBorrowBeforeReservation)) {
+      setSubmitMessage("ไม่สามารถขอใช้ก่อนการจองนี้ได้ เนื่องจากเหลือเวลาไม่พอสำหรับคืนรถก่อนเวลาจอง");
+      return;
+    }
+    if (nextReservation && !borrowBeforeReservation) {
       setSubmitMessage(`รถคันนี้ถูกจองแล้วโดย ${nextReservation.requester.replace(/\s*\(UID:\s*[^)]+\)\s*$/i, "").trim()} วันที่ ${formatDisplayDate(nextReservation.date)} เวลา ${nextReservation.startTime} น. ไม่สามารถขอใช้รถซ้อนได้`);
       return;
     }
@@ -225,26 +242,34 @@ export default function Bowrro({ car, requesterName, requesterUid, records = [],
   const confirmSubmit = async () => {
     const cleanRequester = requester.trim();
     const cleanPurpose = purpose.trim();
-    if (!cleanRequester || !cleanPurpose || isSubmitting || !startDate || !isValidTimeInput(startTime)) return;
-    const isoStartDate = startDate;
+    if (!cleanRequester || !cleanPurpose || isSubmitting || (!borrowBeforeReservation && (!startDate || !isValidTimeInput(startTime)))) return;
+    if (borrowBeforeReservation && (!nextReservation || !reservationCutoff || reservationCutoff.getTime() <= Date.now())) {
+      setSubmitMessage("ไม่สามารถขอใช้ก่อนการจองนี้ได้ เนื่องจากเหลือเวลาไม่พอสำหรับคืนรถก่อนเวลาจอง");
+      setShowConfirmation(false);
+      return;
+    }
+    const requestStart = borrowBeforeReservation ? lockedStartDateTime : { date: startDate, time: startTime };
+    const isoStartDate = requestStart.date;
+    const requestStartTime = requestStart.time;
     const now = new Date();
     const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     const currentTime = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
-    const startsInFuture = isoStartDate > todayIso || (isoStartDate === todayIso && startTime > currentTime);
+    const startsInFuture = !borrowBeforeReservation && (isoStartDate > todayIso || (isoStartDate === todayIso && requestStartTime > currentTime));
     const requestStatus = startsInFuture ? "reserved" : "in-use";
     setIsSubmitting(true);
     setSubmitMessage("");
     setShowConfirmation(false);
     try {
-      const { error: borrowError } = await supabase.from("borrow_records").insert({
+      const { data: savedBorrowRecord, error: borrowError } = await supabase.from("borrow_records").insert({
         date: isoStartDate,
-        start_time: startTime,
-        end_time: automaticEndTime || null,
+        start_time: requestStartTime,
+        end_time: borrowBeforeReservation ? null : automaticEndTime || null,
         plate: car.plate,
         model: car.model,
         car_id: car.id,
         vehicle_id: car.id,
         requester: requesterUid ? `${cleanRequester} (UID: ${requesterUid})` : cleanRequester,
+        requester_uid: requesterUid || null,
         purpose: cleanPurpose,
         mileage: car.mileage,
         start_mileage: car.mileage,
@@ -252,12 +277,10 @@ export default function Bowrro({ car, requesterName, requesterUid, records = [],
         return_date: "-",
         distance: "-",
         status: requestStatus,
-      });
+      }).select("id").single();
       if (borrowError) throw new Error([borrowError.message, borrowError.details, borrowError.code ? `code: ${borrowError.code}` : ""].filter(Boolean).join(" | "));
-      const { error: carError } = await supabase.from("cars").update({ status: requestStatus === "reserved" ? "reserved" : "busy" }).eq("id", car.id);
-      if (carError) throw new Error([carError.message, carError.details, carError.code ? `code: ${carError.code}` : ""].filter(Boolean).join(" | "));
       await onSaved(car.id);
-      void notifyPushActivity({ type: "borrow", requester: cleanRequester, requesterUid, model: car.model, plate: car.plate, date: isoStartDate, startTime }).catch((error) => console.warn("Borrow notification failed", error));
+      void notifyPushActivity({ type: "borrow", borrowRecordId: Number(savedBorrowRecord.id) }).catch((error) => console.warn("Borrow notification failed", error));
       const saved = true;
       if (!saved) throw new Error("บันทึกคำขอไม่สำเร็จ กรุณาตรวจสอบการเชื่อมต่อฐานข้อมูล");
       setSubmitMessage("บันทึกคำขอใช้รถเรียบร้อยแล้ว");
@@ -281,22 +304,32 @@ export default function Bowrro({ car, requesterName, requesterUid, records = [],
           </dl>
         </section>
         <section className="car-request-form-panel" aria-labelledby="car-request-title">
-          <div className="car-request-form-heading"><h2 id="car-request-title">กรอกข้อมูลขอใช้รถ</h2><p>ระบุผู้ขอ วันใช้งาน และวัตถุประสงค์</p></div>
+          <div className="car-request-form-heading"><h2 id="car-request-title">{borrowBeforeReservation ? "ขอใช้รถก่อนการจอง" : "กรอกข้อมูลขอใช้รถ"}</h2><p>{borrowBeforeReservation ? "กรอกข้อมูลผู้ขอและวัตถุประสงค์ ระบบเริ่มใช้รถทันที" : "ระบุผู้ขอ วันใช้งาน และวัตถุประสงค์"}</p></div>
           <form onSubmit={handleSubmit}>
             <label className="car-request-field car-request-field--requester">ชื่อผู้ขอใช้รถ
               <input id="borrow-requester" name="requester" type="text" value={requester} onChange={(event) => setRequester(event.target.value)} placeholder="พิมพ์ชื่อผู้ขอใช้รถ" autoComplete="off" required />
             </label>
-            <div className="car-request-date-fields">
-              <CalendarDatePicker id="borrow-start-date" name="startDate" label="วันที่เริ่มใช้" fieldClassName="car-request-field car-request-date-field" value={startDate} onChange={(date) => setStartDateTime((current) => ({ ...current, date }))} />
-              <label className="car-request-field">เวลาเริ่มใช้
-                <RequestTimeField value={startTime} onChange={(time) => setStartDateTime((current) => ({ ...current, time }))} />
-              </label>
-            </div>
-            {nextReservation && automaticEndTime && <p className="car-request-queue-notice">รถมีการจอง จะใช้วันที่ <strong>{formatDisplayDate(nextReservation.date)}</strong> เวลา <strong>{nextReservation.startTime} น.</strong> ถ้าคุณจะใช้รถ กรุณาคืนก่อน วันที่ <strong>{formatDisplayDate(nextReservation.date)}</strong> เวลา <strong>{automaticEndTime} น.</strong> (ก่อน15 นาที)</p>}
+            {borrowBeforeReservation ? (
+              <>
+                <div className="car-request-field"><span>เริ่มใช้ทันที</span><strong>{formatDisplayDate(lockedStartDateTime.date)} เวลา {lockedStartDateTime.time} น.</strong></div>
+                {nextReservation && canBorrowBeforeReservation && <p className="car-request-queue-notice"><strong>คำขอใช้รถก่อนการจอง:</strong> ผู้ขอใช้ต้องคืนรถก่อนเวลาเริ่มใช้ของผู้จองอย่างน้อย 15 นาที ผู้จอง <strong>{nextReservation.requester.replace(/\s*\(UID:\s*[^)]+\)\s*$/i, "").trim()}</strong> เริ่มใช้วันที่ <strong>{formatDisplayDate(nextReservation.date)}</strong> เวลา <strong>{nextReservation.startTime} น.</strong> กรุณาคืนรถภายในวันที่ <strong>{formatDisplayDate(cutoffDate)}</strong> เวลา <strong>{cutoffTime} น.</strong></p>}
+                {(!nextReservation || !canBorrowBeforeReservation) && <p className="car-request-message" role="status">ไม่สามารถขอใช้ก่อนการจองนี้ได้ เนื่องจากเหลือเวลาไม่พอสำหรับคืนรถก่อนเวลาจอง</p>}
+              </>
+            ) : (
+              <>
+                <div className="car-request-date-fields">
+                  <CalendarDatePicker id="borrow-start-date" name="startDate" label="วันที่เริ่มใช้" fieldClassName="car-request-field car-request-date-field" value={startDate} onChange={(date) => setStartDateTime((current) => ({ ...current, date }))} />
+                  <label className="car-request-field">เวลาเริ่มใช้
+                    <RequestTimeField value={startTime} onChange={(time) => setStartDateTime((current) => ({ ...current, time }))} />
+                  </label>
+                </div>
+                {nextReservation && automaticEndTime && <p className="car-request-queue-notice">รถมีการจอง จะใช้วันที่ <strong>{formatDisplayDate(nextReservation.date)}</strong> เวลา <strong>{nextReservation.startTime} น.</strong> ถ้าคุณจะใช้รถ กรุณาคืนก่อน วันที่ <strong>{formatDisplayDate(nextReservation.date)}</strong> เวลา <strong>{automaticEndTime} น.</strong> (ก่อน 15 นาที)</p>}
+              </>
+            )}
             <label className="car-request-field car-request-field--purpose">วัตถุประสงค์ในการใช้รถ
               <textarea id="borrow-purpose" name="purpose" value={purpose} onChange={(event) => setPurpose(event.target.value)} rows={3} placeholder="ระบุรายละเอียดการเดินทางหรือภารกิจ" required />
             </label>
-            <div className="car-request-actions"><button className="car-request-cancel" type="button" onClick={onCancel}>ยกเลิก</button><button className="car-request-submit" type="submit" disabled={isSubmitting}>{isSubmitting ? "กำลังบันทึก..." : "ยืนยันคำขอ"}</button></div>
+            <div className="car-request-actions"><button className="car-request-cancel" type="button" onClick={onCancel}>ยกเลิก</button><button className="car-request-submit" type="submit" disabled={isSubmitting || (borrowBeforeReservation && !canBorrowBeforeReservation)}>{isSubmitting ? "กำลังบันทึก..." : borrowBeforeReservation ? "ยืนยันขอใช้ก่อน" : "ยืนยันคำขอ"}</button></div>
             {submitMessage && <p className="car-request-message" role="status">{submitMessage}</p>}
           </form>
         </section>

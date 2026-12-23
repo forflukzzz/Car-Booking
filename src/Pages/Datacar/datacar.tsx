@@ -6,18 +6,37 @@ import { useEffect, useState } from "react";
 import "./datacar.css";
 
 const STATUS_TEXT: Record<CarStatus, string> = { busy: "กำลังใช้งาน", available: "ว่าง", reserved: "จองไว้ก่อน" };
-type DataCarProps = { cars: Car[]; records: BorrowRecord[]; serviceRecords?: CarServiceRecord[]; carLoadError?: string; userUid?: string; canViewIssueReports?: boolean; onViewDetails: (car: Car) => void; onRequest: (car: Car) => void; onReturn: (record: BorrowRecord) => void; onCancelReservation: (id: number) => void };
+const PRE_RESERVATION_BUFFER_MS = 15 * 60 * 1000;
+type DataCarProps = { cars: Car[]; records: BorrowRecord[]; serviceRecords?: CarServiceRecord[]; carLoadError?: string; userUid?: string; isAdmin?: boolean; canViewIssueReports?: boolean; onViewDetails: (car: Car) => void; onRequest: (car: Car, beforeReservation?: boolean) => void; onReturn: (record: BorrowRecord) => void; onCancelReservation: (id: number) => void };
 
-const getActiveUse = (car: Car, records: BorrowRecord[]) => records.find((record) =>
+const getCurrentUse = (car: Car, records: BorrowRecord[]) => records.find((record) =>
   (record.carId != null ? record.carId === car.id : record.plate === car.plate && record.model === car.model)
-  && (record.status === "in-use" || record.status === "reserved"),
+  && record.status === "in-use",
 );
 
-const getNextReservation = (car: Car, records: BorrowRecord[]) => records
+const getNextReservation = (car: Car, records: BorrowRecord[], currentTime: number) => records
   .filter((record) => (record.carId === car.id || (!record.carId && record.plate === car.plate)) && record.status === "reserved" && record.startTime)
+  .filter((record) => new Date(`${record.date}T${record.startTime}:00`).getTime() > currentTime)
   .sort((first, second) => `${first.date}T${first.startTime}`.localeCompare(`${second.date}T${second.startTime}`))[0];
 
+const canBorrowBeforeReservation = (reservation: BorrowRecord, currentTime: number) =>
+  new Date(`${reservation.date}T${reservation.startTime}:00`).getTime() - currentTime > PRE_RESERVATION_BUFFER_MS;
+
+const getDisplayedCarStatus = (car: Car, records: BorrowRecord[], currentTime: number): CarStatus => {
+  if (getCurrentUse(car, records)) return "busy";
+  if (getNextReservation(car, records, currentTime)) return "reserved";
+  return car.status;
+};
+
 const displayRequesterName = (value: string) => value.replace(/\s*\(UID:\s*[^)]+\)\s*$/i, "").trim();
+
+const formatReservationDateTime = (record: BorrowRecord) => {
+  const date = record.date.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  const displayDate = date
+    ? `${date[3].padStart(2, "0")}/${date[2].padStart(2, "0")}/${Number(date[1]) + 543}`
+    : record.date;
+  return `${displayDate}${record.startTime ? ` ${record.startTime} น.` : ""}`;
+};
 
 const getLatestIssueRecord = (car: Car, records: BorrowRecord[]) => records.filter((record) => (record.carId != null ? record.carId === car.id : record.plate === car.plate && record.model === car.model) && Boolean(record.issueReport?.trim())).sort((first, second) => second.id - first.id)[0];
 
@@ -56,9 +75,14 @@ const getCarAlert = (car: Car) => {
 
 const CarIcon = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 11 1.7-4.2A2 2 0 0 1 8.56 5.5h6.88a2 2 0 0 1 1.86 1.3L19 11" /><path d="M3 11h18v6H3zM6 17v2M18 17v2M6 14h.01M18 14h.01" /></svg>;
 
-const DataCar = ({ cars, records, serviceRecords = [], carLoadError, userUid, canViewIssueReports = false, onViewDetails, onRequest, onReturn, onCancelReservation }: DataCarProps) => {
+const DataCar = ({ cars, records, serviceRecords = [], carLoadError, userUid, isAdmin = false, canViewIssueReports = false, onViewDetails, onRequest, onReturn, onCancelReservation }: DataCarProps) => {
+  const [currentTime, setCurrentTime] = useState(() => Date.now());
   const [reservationToCancel, setReservationToCancel] = useState<BorrowRecord | null>(null);
   const [selectedIssueReport, setSelectedIssueReport] = useState<BorrowRecord | null>(null);
+  useEffect(() => {
+    const timer = window.setInterval(() => setCurrentTime(Date.now()), 15_000);
+    return () => window.clearInterval(timer);
+  }, []);
   useEffect(() => {
     if (!selectedIssueReport) return undefined;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -67,9 +91,9 @@ const DataCar = ({ cars, records, serviceRecords = [], carLoadError, userUid, ca
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [selectedIssueReport]);
-  const availableCount = cars.filter((car) => car.status === "available").length;
-  const busyCount = cars.filter((car) => car.status === "busy").length;
-  const reservedCount = cars.filter((car) => car.status === "reserved").length;
+  const availableCount = cars.filter((car) => getDisplayedCarStatus(car, records, currentTime) === "available").length;
+  const busyCount = cars.filter((car) => getDisplayedCarStatus(car, records, currentTime) === "busy").length;
+  const reservedCount = cars.filter((car) => getDisplayedCarStatus(car, records, currentTime) === "reserved").length;
   return <main className="datacar-page">
   <div className="datacar-container">
     <div className="datacar-mobile-stats" aria-label="สรุปสถานะรถยนต์">
@@ -81,32 +105,51 @@ const DataCar = ({ cars, records, serviceRecords = [], carLoadError, userUid, ca
     {carLoadError && <p className="datacar-load-error" role="alert">โหลดข้อมูลรถไม่สำเร็จ: {carLoadError}</p>}
     <section className="datacar-grid" aria-label="รายการรถยนต์">
       {cars.map((car) => {
-        const activeUse = car.status === "available" ? undefined : getActiveUse(car, records);
-        const nextReservation = getNextReservation(car, records);
-        const isOwner = Boolean(activeUse && userUid && (activeUse.requesterUid === userUid || activeUse.requester.includes(`UID: ${userUid}`)));
+        const currentUse = getCurrentUse(car, records);
+        const nextReservation = getNextReservation(car, records, currentTime);
+        const displayedStatus = getDisplayedCarStatus(car, records, currentTime);
+        const borrowBeforeReservationAllowed = nextReservation ? canBorrowBeforeReservation(nextReservation, currentTime) : false;
+        const displayedStatusText = displayedStatus === "reserved" && nextReservation && !borrowBeforeReservationAllowed
+          ? "จองแล้ว"
+          : STATUS_TEXT[displayedStatus];
+        const reservationOwner = Boolean(nextReservation && userUid && (nextReservation.requesterUid === userUid || nextReservation.requester.includes(`UID: ${userUid}`)));
+        const currentUserIsOwner = Boolean(currentUse && userUid && (currentUse.requesterUid === userUid || currentUse.requester.includes(`UID: ${userUid}`)));
         const latestIssueRecord = getLatestIssueRecord(car, records);
         const usageIssueResolved = Boolean(latestIssueRecord && serviceRecords.some((record) => record.recordType === "service-center" && record.relatedBorrowRecordId === latestIssueRecord.id));
         const hasOpenIssueReport = Boolean(latestIssueRecord?.issueReport?.trim() && !usageIssueResolved);
         const carAlert = getCarAlert(car);
         return (
-          <article key={car.id} className={`car-card car-card--${car.status}`}>
+          <article key={car.id} className={`car-card car-card--${displayedStatus}`}>
             <div className="car-card__image">
               <img src={car.image ?? carlogo} alt={`${car.model} ${car.plate}`} onError={(event) => { event.currentTarget.onerror = null; event.currentTarget.src = carlogo; }} />
-              <span className={`car-card__badge car-card__badge--${car.status}`}><i />{STATUS_TEXT[car.status]}</span>
+              <span className={`car-card__badge car-card__badge--${displayedStatus}`}><i />{displayedStatusText}</span>
               {carAlert && <span className="car-card__alert" role="img" aria-label={carAlert} title={carAlert} />}
               {canViewIssueReports && hasOpenIssueReport && latestIssueRecord && <button className="car-card__issue-report-button" type="button" onClick={() => setSelectedIssueReport(latestIssueRecord)}>ดูรายงานปัญหา</button>}
             </div>
             <div className="car-card__content">
               <div className="car-card__heading"><div><p>รถยนต์คันที่ {car.id}</p><h2>{car.model}</h2><span className="car-card__plate">{car.plate}</span></div></div>
-              <dl className={`car-card__info${activeUse ? " car-card__info--active" : ""}`}>
+              <dl className={`car-card__info${currentUse || nextReservation ? " car-card__info--active" : ""}`}>
                 <div className="car-card__row"><dt>ทะเบียน</dt><dd>{car.plate}</dd></div>
                 <div className="car-card__row"><dt>ยี่ห้อ/รุ่น</dt><dd>{car.model}</dd></div>
-                {activeUse && <><div className="car-card__row"><dt>ผู้ใช้รถยนต์</dt><dd>{displayRequesterName(activeUse.requester)}</dd></div><div className="car-card__row"><dt>วัตถุประสงค์</dt><dd>{activeUse.purpose}</dd></div></>}
+                {currentUse && <><div className="car-card__row"><dt>ผู้ใช้รถยนต์</dt><dd>{displayRequesterName(currentUse.requester)}</dd></div><div className="car-card__row"><dt>วัตถุประสงค์</dt><dd>{currentUse.purpose}</dd></div></>}
+                {nextReservation && <><div className="car-card__row"><dt>ผู้จอง</dt><dd>{displayRequesterName(nextReservation.requester)}</dd></div><div className="car-card__row"><dt>วัตถุประสงค์</dt><dd>{nextReservation.purpose}</dd></div><div className="car-card__row"><dt>เวลาเริ่มใช้</dt><dd>{formatReservationDateTime(nextReservation)}</dd></div></>}
               </dl>
-              {car.status === "available" && carAlert && <div className="car-card__usage-alert" aria-label="ข้อความแจ้งเตือน"><strong>แจ้งเตือน</strong><span title={carAlert}>{carAlert}</span></div>}
+              {displayedStatus === "available" && carAlert && <div className="car-card__usage-alert" aria-label="ข้อความแจ้งเตือน"><strong>แจ้งเตือน</strong><span title={carAlert}>{carAlert}</span></div>}
               <div className="car-card__actions">
                 <button type="button" className="car-card__btn car-card__btn--details" onClick={() => onViewDetails(car)}>ดูรายละเอียด</button>
-                {activeUse?.status === "reserved" && isOwner ? <button type="button" className="car-card__btn car-card__btn--return" onClick={() => setReservationToCancel(activeUse)}>ยกเลิกการจอง</button> : activeUse?.status === "in-use" && isOwner ? <button type="button" className="car-card__btn car-card__btn--return" onClick={() => onReturn(activeUse)}>คืนรถ</button> : car.status === "available" && !nextReservation ? <button type="button" className="car-card__btn" disabled={car.requestDisabled} onClick={() => onRequest(car)}>ขอใช้รถ</button> : <button type="button" className="car-card__btn car-card__btn--unavailable" disabled>{nextReservation ? "จองไว้ก่อน" : activeUse?.status === "reserved" ? "จองไว้ก่อน" : "กำลังใช้งาน"}</button>}
+                {currentUse
+                  ? currentUserIsOwner || isAdmin
+                    ? <button type="button" className="car-card__btn car-card__btn--return" onClick={() => onReturn(currentUse)}>คืนรถ</button>
+                    : <button type="button" className="car-card__btn car-card__btn--unavailable" disabled>กำลังใช้งาน</button>
+                  : nextReservation
+                    ? reservationOwner
+                      ? <button type="button" className="car-card__btn car-card__btn--return" onClick={() => setReservationToCancel(nextReservation)}>ยกเลิกการจอง</button>
+                      : borrowBeforeReservationAllowed
+                        ? <button type="button" className="car-card__btn car-card__btn--borrow-before" disabled={car.requestDisabled} onClick={() => onRequest(car, true)}>ขอใช้ก่อน</button>
+                        : <button type="button" className="car-card__btn car-card__btn--unavailable" disabled>จองแล้ว</button>
+                    : displayedStatus === "available"
+                      ? <button type="button" className="car-card__btn" disabled={car.requestDisabled} onClick={() => onRequest(car)}>ขอใช้รถ</button>
+                      : <button type="button" className="car-card__btn car-card__btn--unavailable" disabled>{displayedStatus === "reserved" ? "จองไว้ก่อน" : "กำลังใช้งาน"}</button>}
               </div>
             </div>
           </article>

@@ -179,6 +179,11 @@
   background: #a6a8aa;
 }
 
+.car-card__btn--borrow-before {
+  background: #f2c230;
+  color: #2b2400;
+}
+
 .car-card__btn:hover:not(:disabled) {
   filter: brightness(1.1);
 }
@@ -2076,4 +2081,215 @@ Restore the compact catalogue cards while retaining visible alerts.
   .car-issue-report-trip {
     gap: 5px 12px;
   }
+}
+
+.car-card__btn:not(.car-card__btn--details):not(:disabled).car-card__btn--borrow-before {
+  background: #f2c230;
+  color: #2b2400;
+}
+
+@media (max-width: 560px) {
+  .car-card {
+    height: auto;
+    min-height: 160px;
+    grid-template-rows: minmax(146px, auto);
+    border: 1px solid #f0e5c4;
+    background: linear-gradient(145deg, #fffef8, #ffffff 72%);
+    box-shadow: 0 7px 18px rgba(161, 119, 0, .1);
+  }
+
+  .car-card__image,
+  .car-card__content {
+    min-height: 146px;
+  }
+
+  .car-card__image {
+    height: 146px;
+    border: 1px solid #f5e8b8;
+    background: linear-gradient(145deg, #f8f3df, #e9f2fb);
+  }
+
+  .car-card__content {
+    padding: 7px 8px 5px;
+  }
+
+  .car-card__info > .car-card__row:first-child,
+  .car-card__info--active > .car-card__row:nth-child(3),
+  .car-card__info--active > .car-card__row:nth-child(4) {
+    min-height: 17px;
+    padding: 2px 4px;
+    border: 1px solid #f1e4b7;
+    border-radius: 6px;
+    background: #fffaf0;
+  }
+
+  .car-card__info--active > .car-card__row:nth-child(3),
+  .car-card__info--active > .car-card__row:nth-child(4) {
+    display: grid;
+  }
+
+  .car-card__info > .car-card__row:first-child dt,
+  .car-card__info--active > .car-card__row:nth-child(3) dt,
+  .car-card__info--active > .car-card__row:nth-child(4) dt {
+    color: #8a6500;
+  }
+
+  .car-card--available {
+    border-color: #cbead8;
+    background: linear-gradient(145deg, #f5fff8, #ffffff 72%);
+    box-shadow: 0 7px 18px rgba(27, 140, 77, .1);
+  }
+
+  .car-card--available .car-card__image {
+    border-color: #d5efdf;
+    background: linear-gradient(145deg, #e8f8ee, #dceef8);
+  }
+
+  .car-card--available .car-card__info > .car-card__row:first-child {
+    border-color: #d5efdf;
+    background: #f2fbf5;
+  }
+
+  .car-card--available .car-card__info > .car-card__row:first-child dt {
+    color: #32724d;
+  }
+
+  .car-card--busy {
+    border-color: #f0d1d1;
+    background: linear-gradient(145deg, #fff8f7, #ffffff 72%);
+    box-shadow: 0 7px 18px rgba(180, 56, 49, .1);
+  }
+
+  .car-card--busy .car-card__image {
+    border-color: #f2dede;
+    background: linear-gradient(145deg, #fff0ef, #f3e8e4);
+  }
+
+  .car-card--busy .car-card__info > .car-card__row:first-child,
+  .car-card--busy .car-card__info--active > .car-card__row:nth-child(3),
+  .car-card--busy .car-card__info--active > .car-card__row:nth-child(4) {
+    border-color: #f2dede;
+    background: #fff5f4;
+  }
+
+  .car-card--busy .car-card__info > .car-card__row:first-child dt,
+  .car-card--busy .car-card__info--active > .car-card__row:nth-child(3) dt,
+  .car-card--busy .car-card__info--active > .car-card__row:nth-child(4) dt {
+    color: #9b5b54;
+  }
+}
+
+@media (max-width: 560px) {
+  .car-card--reserved {
+    height: auto;
+    min-height: 160px;
+    grid-template-rows: minmax(146px, auto);
+    border-color: #f0d98b;
+    background: linear-gradient(145deg, #fffef8, #ffffff 72%);
+    box-shadow: 0 7px 18px rgba(161, 119, 0, .12);
+  }
+
+  .car-card--reserved .car-card__image,
+  .car-card--reserved .car-card__content {
+    min-height: 146px;
+  }
+
+  .car-card--reserved .car-card__image {
+    height: 146px;
+    border: 1px solid #f5e8b8;
+    background: linear-gradient(145deg, #f8f3df, #e9f2fb);
+  }
+
+  .car-card--reserved .car-card__content {
+    padding: 7px 8px 5px;
+  }
+
+  .car-card--reserved .car-card__badge--reserved {
+    border: 1px solid #f1d77d;
+    background: #fff9e6;
+    color: #8a6500;
+    box-shadow: 0 2px 7px rgba(138, 101, 0, .12);
+  }
+
+  .car-card--reserved .car-card__info--active > .car-card__row:nth-child(3),
+  .car-card--reserved .car-card__info--active > .car-card__row:nth-child(4),
+  .car-card--reserved .car-card__info--active > .car-card__row:nth-child(5) {
+    display: grid;
+    min-height: 17px;
+    padding: 2px 4px;
+    border: 1px solid #f1e4b7;
+    border-radius: 6px;
+    background: #fffaf0;
+  }
+
+  .car-card--reserved .car-card__info--active > .car-card__row dt,
+  .car-card--reserved .car-card__info--active > .car-card__row dd {
+    font-size: 9px;
+  }
+
+  .car-card--reserved .car-card__info--active > .car-card__row:nth-child(3) dt,
+  .car-card--reserved .car-card__info--active > .car-card__row:nth-child(4) dt {
+    color: #8a6500;
+  }
+
+  .car-card--reserved .car-card__info--active > .car-card__row:nth-child(5) {
+    min-height: 19px;
+    border-color: #edcf64;
+    background: #fff0bf;
+  }
+
+  .car-card--reserved .car-card__info--active > .car-card__row:nth-child(5) dt {
+    color: #8a6500;
+    font-weight: 700;
+  }
+
+  .car-card--reserved .car-card__info--active > .car-card__row:nth-child(5) dd {
+    color: #664a00;
+    font-weight: 800;
+  }
+
+}
+
+@media (min-width: 901px) {
+  .car-card {
+    min-height: 250px;
+    grid-template-rows: minmax(210px, 1fr);
+  }
+
+  .car-card__image,
+  .car-card__content {
+    min-height: 210px;
+  }
+}
+
+.car-card__image {
+  display: grid;
+  place-items: center;
+}
+
+.car-card__image img {
+  object-fit: contain;
+  object-position: center center;
+}
+
+.car-card,
+.car-card--available,
+.car-card--busy,
+.car-card--reserved {
+  border-color: #e4ebf4;
+  background: #fff;
+  box-shadow: 0 10px 28px rgba(30, 50, 80, .08);
+}
+
+.car-card__image,
+.car-card--available .car-card__image,
+.car-card--busy .car-card__image,
+.car-card--reserved .car-card__image {
+  border-color: #e4ebf4;
+  background: linear-gradient(135deg, #62a8ff 0%, #1658b8 100%);
+}
+
+.car-card__info .car-card__row {
+  border-color: #edf2f7 !important;
+  background: transparent !important;
 }

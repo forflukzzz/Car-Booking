@@ -17,23 +17,10 @@ create index if not exists vehicle_issue_reports_reported_at_idx
 
 alter table public.vehicle_issue_reports enable row level security;
 
-grant select, insert on public.vehicle_issue_reports to anon, authenticated;
-grant usage, select on sequence public.vehicle_issue_reports_id_seq to anon, authenticated;
+grant select, insert on public.vehicle_issue_reports to authenticated;
+grant usage, select on sequence public.vehicle_issue_reports_id_seq to authenticated;
 
 drop policy if exists "Public can read vehicle issue reports" on public.vehicle_issue_reports;
 drop policy if exists "Public can submit vehicle issue reports" on public.vehicle_issue_reports;
-
-create policy "Public can read vehicle issue reports"
-on public.vehicle_issue_reports for select to anon, authenticated
-using (true);
-
-create policy "Public can submit vehicle issue reports"
-on public.vehicle_issue_reports for insert to anon, authenticated
-with check (
-  length(btrim(plate)) > 0
-  and length(btrim(model)) > 0
-  and length(btrim(requester)) > 0
-  and length(btrim(issue_description)) between 1 and 2000
-);
 
 notify pgrst, 'reload schema';

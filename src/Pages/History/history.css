@@ -1818,6 +1818,14 @@
   white-space: normal;
 }
 
+.borrow-history-returned-by {
+  display: block;
+  margin-top: 4px;
+  color: #647a91;
+  font-size: 11px;
+  white-space: normal;
+}
+
 @media (max-width: 560px) {
   .borrow-history-scroll {
     max-height: calc(100dvh - 250px);
